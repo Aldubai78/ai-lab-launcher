@@ -1,10 +1,12 @@
-# AI Lab Launcher
+# AI Lab Launcher — Omarchy / Linux Edition
 
-Desktop dashboard for managing local AI inference services on Windows via WSL2.
+Desktop dashboard for managing local AI inference services **natively on Linux** (Arch / Omarchy). This is the `omarchy` branch — a parallel track to `main` (the frozen Windows/WSL2 v1.4 legacy). The two never merge.
 
 ## What It Is
 
-A single-file Python GUI that lets you start, stop, and monitor multiple backend services running inside tmux sessions on WSL2 Ubuntu. Think of it as a remote control for your local AI lab.
+A single-file Python GUI (CustomTkinter) that lets you start, stop, and monitor multiple backend services running inside tmux sessions — **directly on native Linux**, no WSL boundary. Think of it as a remote control for your local AI lab.
+
+There is also an optional **headless API controller** (`launcher_api.py`) so Doug can start/stop/status services on Allen's request without the GUI open.
 
 Services managed via JSON config — add, edit, reorder, favourite, or delete without touching code.
 
@@ -24,9 +26,9 @@ assumes which services exist.
 
 ## Requirements
 
-- Windows 10/11 with WSL2 (Ubuntu 22.04/24.04)
-- Python 3.10+ on Windows
-- tmux installed inside WSL2
+- Arch Linux / Omarchy (or any systemd Linux with tmux)
+- Python 3.10+ with the `tk` system package (`sudo pacman -S tk`)
+- tmux installed natively
 - CustomTkinter, psutil (`pip install -r requirements.txt`)
 - Whatever your services need (GPU VRAM, Docker, etc.)
 
@@ -96,7 +98,7 @@ The data layer can be imported and tested independently of the GUI.
 ## Known Limitations
 
 - Ad-hoc debug logging (scattered file writes instead of proper `logging` module)
-- Windows-only (WSL2 dependency)
+- ~~Windows-only (WSL2 dependency)~~ — resolved: this branch runs natively on Linux
 - No packaging — requires Python + dependencies installed manually
 
 ## Files
@@ -129,3 +131,39 @@ Covers: JSON load/save round-trips, service CRUD, order preservation, layout cyc
 - **v1.0** (2026-08-10) — Initial release: full service management, JSON persistence, GPU monitoring, log panels, shutdown countdown, favourites, layout toggle, reorder dialog, Tailscale funnel
 - **v1.1** (2026-08-10) — Error handling hardening: try/except on health poll, log refresh, countdown verification, service start exception handling
 - **v1.2** (2026-08-10) — Log panel polish: character-wrap, diff-based skip, capture-pane capped at 200 lines, flicker elimination
+
+---
+
+## Headless API Controller (Omarchy)
+
+For on-demand control without the GUI — lets Doug start/stop/status services
+when Allen asks. Bound to `127.0.0.1` only (local, not exposed).
+
+**Run it:**
+```bash
+ai-lab-launcher-api        # or: ~/.local/bin/ai-lab-launcher-api
+```
+Listens on `http://127.0.0.1:5557`.
+
+**Endpoints:**
+| Method | Path | What it does |
+|--------|------|--------------|
+| GET | `/health` | Launcher alive + service count |
+| GET | `/status` | All services + running/port_open state |
+| GET | `/services` | Full service definitions |
+| POST | `/start/<key>` | Start a service in tmux (idempotent) |
+| POST | `/stop/<key>` | Graceful stop (Ctrl+C, then kill if needed) |
+| GET | `/logs/<key>?lines=N` | Recent terminal output from the tmux pane |
+
+**Example:**
+```bash
+curl -X POST http://127.0.0.1:5557/start/archivist
+curl http://127.0.0.1:5557/status
+curl -X POST http://127.0.0.1:5557/stop/archivist
+```
+
+**Design note:** this reads the same `services.json` as the GUI and controls the
+same tmux sessions — one source of truth, no sync threads. The GUI remains the
+primary control surface; the API is an optional on-demand channel. (The earlier
+2026-09-11 attempt at this failed due to dual-AppState sync races; this version
+avoids that entirely — see `REFACTOR-PLAN.md` obituary.)
