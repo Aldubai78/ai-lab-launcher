@@ -694,6 +694,31 @@ class LauncherApp:
 
         text_widget.bind("<Button-3>", show_menu)
 
+    def _set_clipboard(self, text):
+        """Copy text to BOTH the Tk clipboard and the native Wayland clipboard.
+
+        On Wayland (Omarchy), Tkinter's clipboard lives in XWayland and never
+        reaches the native clipboard, so Copy appears to work but the text can't
+        be pasted anywhere else. wl-copy bridges it to the real Wayland clipboard.
+        """
+        if not text:
+            return
+        # 1. Tk clipboard (for in-app paste + XWayland clients)
+        try:
+            self.root.clipboard_clear()
+            self.root.clipboard_append(text)
+            self.root.update()  # force the clipboard to be owned/updated
+        except Exception:
+            pass
+        # 2. Native Wayland clipboard via wl-copy (the actual fix)
+        try:
+            import shutil, subprocess as _sp
+            wl_copy = shutil.which("wl-copy")
+            if wl_copy:
+                _sp.Popen([wl_copy], stdin=_sp.PIPE).communicate(input=text.encode("utf-8"), timeout=3)
+        except Exception as e:
+            logger.warning("wl-copy clipboard bridge failed: %s", e)
+
     def _copy_selection(self, text_widget, key):
         """Copy selected text to clipboard."""
         try:
@@ -704,8 +729,7 @@ class LauncherApp:
                 widget = text_widget
             selection = widget.get("sel.first", "sel.last")
             if selection:
-                self.root.clipboard_clear()
-                self.root.clipboard_append(selection.strip())
+                self._set_clipboard(selection.strip())
         except Exception:
             pass
 
@@ -1329,8 +1353,7 @@ class LauncherApp:
             else:
                 return
             if text:
-                widget.clipboard_clear()
-                widget.clipboard_append(text)
+                self._set_clipboard(text)
         except tk.TclError:
             pass
 
