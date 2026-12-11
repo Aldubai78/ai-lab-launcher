@@ -16,6 +16,10 @@ import tkinter as tk
 
 LLAMA_SERVER_PATH = "/home/allen/llama.cpp/build/bin/llama-server"
 
+# Omarchy system font (mono, matches the terminal). Single source of truth so the
+# whole app can be re-skinned by changing one line.
+APP_FONT = "JetBrainsMono Nerd Font"
+
 # ── JSON Persistence ────────────────────────────────────────────────
 import json
 import os as _os
@@ -210,7 +214,7 @@ class LauncherApp:
             gpu_label = ctk.CTkLabel(
                 gpu_frame,
                 text="--",
-                font=ctk.CTkFont(family="Consolas", size=14),
+                font=ctk.CTkFont(family=APP_FONT, size=14),
                 fg_color="#0d0d0d",
                 bg_color="#0d0d0d",
             )
@@ -360,8 +364,8 @@ class LauncherApp:
         while not self._gpu_stop.is_set():
             try:
                 result = subprocess.run(
-                    ["nvidia-smi", "--query-gpu=index,name,fan.speed,temperature.gpu,power.draw,power.limit,memory.used,memory.total",
-                     "--format=csv,noheader"],
+                    ["nvidia-smi", "--query-gpu=index,name,utilization.gpu,fan.speed,temperature.gpu,power.draw,power.limit,memory.used,memory.total",
+                     "--format=csv,noheader,nounits"],
                     capture_output=True,
                     text=True,
                     timeout=5,
@@ -373,23 +377,24 @@ class LauncherApp:
                     gpu_data = []
                     for line in lines:
                         parts = [p.strip() for p in line.split(",")]
-                        if len(parts) >= 8:
+                        if len(parts) >= 9:
                             def num(s):
-                                """Extract first number from a string like '51 %' or '129.53 W'."""
-                                if s == "N/A":
+                                """Extract first number from a string like '51' or '129.53'."""
+                                if s == "[N/A]" or s == "N/A":
                                     return 0
                                 import re
                                 m = re.match(r'[\d.]+', s)
-                                return int(m.group()) if m else 0
+                                return float(m.group()) if m else 0
                             gpu_data.append({
-                                "index": num(parts[0]),
+                                "index": int(num(parts[0])),
                                 "name": parts[1],
-                                "fan": num(parts[2]),
-                                "temp": num(parts[3]),
-                                "pwr_used": float(parts[4].split()[0]) if parts[4] != "N/A" else 0.0,
-                                "pwr_cap": float(parts[5].split()[0]) if parts[5] != "N/A" else 0.0,
-                                "mem_used": num(parts[6]),
-                                "mem_total": num(parts[7]) if num(parts[7]) > 0 else 1,
+                                "util": num(parts[2]),
+                                "fan": num(parts[3]),
+                                "temp": num(parts[4]),
+                                "pwr_used": num(parts[5]),
+                                "pwr_cap": num(parts[6]),
+                                "mem_used": num(parts[7]),   # MiB (nounits)
+                                "mem_total": num(parts[8]) if num(parts[8]) > 0 else 1,
                             })
 
                     # Sort by index
@@ -404,14 +409,31 @@ class LauncherApp:
             self._gpu_stop.wait(0.5)
 
     def _update_gpu_ui(self, gpu_data):
-        """Update GPU status labels with parsed data."""
+        """Update GPU status labels with parsed data.
+
+        Format: GPU N | Util X% | Fan Y% | Temp Z°C | Pwr A/B W | Mem C/D GB
+        Temp is color-coded: white <70°C, yellow 70-85°C, red >85°C.
+        """
         for idx, label in enumerate(self._gpu_labels):
             if idx < len(gpu_data):
                 g = gpu_data[idx]
-                text = f"GPU {g['index']} | Fan: {g['fan']}% | Temp: {g['temp']}°C | Pwr: {int(g['pwr_used'])}/{int(g['pwr_cap'])}W | Mem: {g['mem_used']}/{g['mem_total']}MB"
-                label.configure(text=text)
+                # Memory in GB (nvidia-smi returns MiB with nounits)
+                mem_used_gb = g['mem_used'] / 1024
+                mem_total_gb = g['mem_total'] / 1024
+                text = (f"GPU {g['index']} | Util {int(g['util'])}% | Fan {int(g['fan'])}% | "
+                        f"Temp {int(g['temp'])}°C | Pwr {int(g['pwr_used'])}/{int(g['pwr_cap'])}W | "
+                        f"Mem {mem_used_gb:.1f}/{mem_total_gb:.1f} GB")
+                # Temp color: white <70, yellow 70-85, red >85
+                temp = g['temp']
+                if temp > 85:
+                    color = "#ff4444"   # red — hot
+                elif temp >= 70:
+                    color = "#ffcc00"   # yellow — warm
+                else:
+                    color = "#e8e8e8"   # white — cool
+                label.configure(text=text, text_color=color)
             else:
-                self._gpu_labels[idx].configure(text=f"GPU {idx}: --")
+                self._gpu_labels[idx].configure(text=f"GPU {idx}: --", text_color="#e8e8e8")
 
     def _build_service_block(self, key):
         """Build both a collapsed strip and an expanded panel for one service."""
@@ -620,7 +642,7 @@ class LauncherApp:
         # Terminal-only textbox (no tabs) — CTkTextbox has built-in scrollbars (activate_scrollbars=True default)
         refs["log_text"] = ctk.CTkTextbox(
             log_text_frame,
-            font=ctk.CTkFont(family="Consolas", size=11),
+            font=ctk.CTkFont(family=APP_FONT, size=11),
             state="disabled",
             wrap="char",
             fg_color="#0d0d0d",
@@ -660,7 +682,7 @@ class LauncherApp:
         import tkinter as tk
         menu = tk.Menu(text_widget, tearoff=0, bg="#2d2d2d", fg="#cccccc",
                        activebackground="#444", activeforeground="white",
-                       font=("Consolas", 9), bd=1, relief="flat")
+                       font=(APP_FONT, 9), bd=1, relief="flat")
         copy_cmd = lambda: self._copy_selection(text_widget, key)
         menu.add_command(label="Copy", command=copy_cmd)
 
@@ -730,7 +752,7 @@ class LauncherApp:
         # Floating textbox (same as inline)
         float_text = ctk.CTkTextbox(
             log_window,
-            font=ctk.CTkFont(family="Consolas", size=11),
+            font=ctk.CTkFont(family=APP_FONT, size=11),
             state="disabled",
             wrap="char",
             fg_color="#0d0d0d",
@@ -742,7 +764,7 @@ class LauncherApp:
         import tkinter as tk
         float_menu = tk.Menu(float_text, tearoff=0, bg="#2d2d2d", fg="#cccccc",
                              activebackground="#444", activeforeground="white",
-                             font=("Consolas", 9), bd=1, relief="flat")
+                             font=(APP_FONT, 9), bd=1, relief="flat")
         float_copy_cmd = lambda: self._copy_selection(float_text, key)
         float_menu.add_command(label="Copy", command=float_copy_cmd)
 
@@ -1507,7 +1529,7 @@ class LauncherApp:
         url_label = ctk.CTkLabel(
             dialog,
             text="",
-            font=ctk.CTkFont(family="Consolas", size=11),
+            font=ctk.CTkFont(family=APP_FONT, size=11),
             text_color="#4fc3f7",
         )
         url_label.pack(pady=(0, 8))
@@ -1911,7 +1933,7 @@ class LauncherApp:
                          font=ctk.CTkFont(size=11)).pack(side="left", padx=(4, 8))
 
             if etype == "textbox":
-                widget = ctk.CTkTextbox(scroll, font=ctk.CTkFont(family="Consolas", size=10),
+                widget = ctk.CTkTextbox(scroll, font=ctk.CTkFont(family=APP_FONT, size=10),
                                         height=80, width=460)
             else:
                 if is_edit:
