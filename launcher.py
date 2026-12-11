@@ -214,7 +214,7 @@ class LauncherApp:
             gpu_label = ctk.CTkLabel(
                 gpu_frame,
                 text="--",
-                font=ctk.CTkFont(family=APP_FONT, size=14),
+                font=ctk.CTkFont(family=APP_FONT, size=20),  # 14 × 1.4 ≈ 20
                 fg_color="#0d0d0d",
                 bg_color="#0d0d0d",
             )
@@ -411,7 +411,7 @@ class LauncherApp:
     def _update_gpu_ui(self, gpu_data):
         """Update GPU status labels with parsed data.
 
-        Format: GPU N | Util X% | Fan Y% | Temp Z°C | Pwr A/B W | Mem C/D GB
+        Format: GPU N | Fan Y% | Temp Z°C | Pwr A/B W | Mem C/D GB
         Temp is color-coded: white <70°C, yellow 70-85°C, red >85°C.
         """
         for idx, label in enumerate(self._gpu_labels):
@@ -420,7 +420,7 @@ class LauncherApp:
                 # Memory in GB (nvidia-smi returns MiB with nounits)
                 mem_used_gb = g['mem_used'] / 1024
                 mem_total_gb = g['mem_total'] / 1024
-                text = (f"GPU {g['index']} | Util {int(g['util'])}% | Fan {int(g['fan'])}% | "
+                text = (f"GPU {g['index']} | Fan {int(g['fan'])}% | "
                         f"Temp {int(g['temp'])}°C | Pwr {int(g['pwr_used'])}/{int(g['pwr_cap'])}W | "
                         f"Mem {mem_used_gb:.1f}/{mem_total_gb:.1f} GB")
                 # Temp color: white <70, yellow 70-85, red >85
