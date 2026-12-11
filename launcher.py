@@ -1365,6 +1365,84 @@ class LauncherApp:
         except tk.TclError:
             pass  # clipboard empty or not text
 
+    def _undo_field(self, widget):
+        """Ctrl+Z: undo the last edit in a dialog field.
+        
+        Text widgets (Command) use Tk's built-in edit_undo/edit_redo.
+        Entry widgets use a custom stack (Tk Entry has no undo API).
+        """
+        # Text widget: native undo
+        if isinstance(widget, tk.Text):
+            try:
+                widget.edit_undo()
+                self._sync_name_counter_after_undo()
+            except tk.TclError:
+                pass
+            return "break"
+        
+        # Entry widget: custom undo stack
+        if hasattr(widget, '_undo_stack'):
+            if widget._undo_stack:
+                # Save current value to redo stack, pop from undo stack
+                widget._redo_stack.append(widget.get())
+                prev = widget._undo_stack.pop()
+                widget.delete(0, "end")
+                widget.insert(0, prev)
+                self._sync_name_counter_after_undo()
+        return "break"
+
+    def _redo_field(self, widget):
+        """Ctrl+Y / Ctrl+Shift+Z: redo."""
+        # Text widget: native redo
+        if isinstance(widget, tk.Text):
+            try:
+                widget.edit_redo()
+                self._sync_name_counter_after_undo()
+            except tk.TclError:
+                pass
+            return "break"
+        
+        # Entry widget: custom redo stack
+        if hasattr(widget, '_redo_stack'):
+            if widget._redo_stack:
+                # Save current value to undo stack, pop from redo stack
+                widget._undo_stack.append(widget.get())
+                nxt = widget._redo_stack.pop()
+                widget.delete(0, "end")
+                widget.insert(0, nxt)
+                self._sync_name_counter_after_undo()
+        return "break"
+
+    def _sync_name_counter_after_undo(self):
+        """Keep the Name field's live character counter accurate after undo/redo."""
+        cb = getattr(self, "_name_counter_cb", None)
+        if cb:
+            try:
+                cb()
+            except Exception:
+                pass
+
+    def _init_entry_undo(self, entry):
+        """Initialize custom undo/redo stacks for a Tk Entry widget."""
+        entry._undo_stack = []
+        entry._redo_stack = []
+        entry._last_value = entry.get()
+        
+        def track_change(*_):
+            """Track value changes and push to undo stack on significant edits."""
+            current = entry.get()
+            if current != entry._last_value:
+                # Only push if it's a real edit (not cursor movement)
+                entry._undo_stack.append(entry._last_value)
+                entry._redo_stack.clear()  # Clear redo on new edit
+                entry._last_value = current
+                # Cap undo stack to prevent memory bloat
+                if len(entry._undo_stack) > 50:
+                    entry._undo_stack.pop(0)
+        
+        entry.bind("<KeyRelease>", track_change, add="+")
+        entry.bind("<ButtonRelease>", track_change, add="+")
+
     def _popup_menu(self, menu, event):
         """Post a context menu and ensure it dismisses on an outside click.
 
@@ -1993,7 +2071,7 @@ class LauncherApp:
 
             if etype == "textbox":
                 widget = ctk.CTkTextbox(scroll, font=ctk.CTkFont(family=APP_FONT, size=12),
-                                        height=80, width=460)
+                                        height=80, width=460, undo=True)
             else:
                 if is_edit:
                     widget = ctk.CTkEntry(scroll, font=ctk.CTkFont(family=APP_FONT, size=14), height=28)
@@ -2002,6 +2080,14 @@ class LauncherApp:
                                           placeholder_text=placeholder)
 
             widget.bind("<Button-3>", lambda e, w=widget: self._show_ctx(e))
+            # Ctrl+Z / Ctrl+Y undo-redo (bind on the inner tk widget; CTk wrapper
+            # forwarding also works but this is explicit and survives wrapper quirks)
+            inner = getattr(widget, "_entry", None) or getattr(widget, "_textbox", None) or widget
+            inner.bind("<Control-z>", lambda e, w=inner: self._undo_field(w), add="+")
+            inner.bind("<Control-y>", lambda e, w=inner: self._redo_field(w), add="+")
+            # Initialize custom undo stacks for Entry widgets (Text has native undo)
+            if etype == "entry":
+                self._init_entry_undo(inner)
             widget.pack(fill="x" if etype == "entry" else "both", expand=(etype == "textbox"),
                         padx=4, pady=(0, 2))
 
@@ -2030,6 +2116,8 @@ class LauncherApp:
 
             entry_refs["name"].bind("<KeyRelease>", _on_name_change)
             entry_refs["name"].bind("<ButtonRelease>", _on_name_change)
+            # Expose for undo/redo sync (Ctrl+Z can change the value without a KeyRelease)
+            self._name_counter_cb = _on_name_change
 
         # Pre-fill values in edit mode
         if is_edit:
