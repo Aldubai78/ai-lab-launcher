@@ -687,10 +687,7 @@ class LauncherApp:
         menu.add_command(label="Copy", command=copy_cmd)
 
         def show_menu(event):
-            try:
-                menu.tk_popup(event.x_root, event.y_root)
-            finally:
-                menu.grab_release()
+            self._popup_menu(menu, event)
 
         text_widget.bind("<Button-3>", show_menu)
 
@@ -793,10 +790,7 @@ class LauncherApp:
         float_menu.add_command(label="Copy", command=float_copy_cmd)
 
         def show_float_menu(event):
-            try:
-                float_menu.tk_popup(event.x_root, event.y_root)
-            finally:
-                float_menu.grab_release()
+            self._popup_menu(float_menu, event)
 
         float_text.bind("<Button-3>", show_float_menu)
 
@@ -1371,19 +1365,33 @@ class LauncherApp:
         except tk.TclError:
             pass  # clipboard empty or not text
 
+    def _popup_menu(self, menu, event):
+        """Post a context menu and ensure it dismisses on an outside click.
+
+        tk_popup's pointer grab does not auto-close the menu on Wayland/XWayland,
+        so: release the grab (keeps the menu open & clickable) and add a one-shot
+        unpost on the next press anywhere in the app.
+        """
+        try:
+            menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            menu.grab_release()
+
+        def unpost_once(_e):
+            try:
+                menu.unpost()
+            finally:
+                self.root.unbind("<Button-1>", unpost_once)
+
+        self.root.bind("<Button-1>", unpost_once, add="+")
+
     def _show_ctx(self, event):
         """Show context menu at click position."""
         widget = event.widget
         menu = tk.Menu(widget, tearoff=0)
         menu.add_command(label="Copy", command=lambda w=widget: self._copy_from(w, event))
         menu.add_command(label="Paste", command=lambda w=widget: self._paste_into(w, event))
-        try:
-            menu.tk_popup(event.x_root, event.y_root)
-        finally:
-            # tk_popup is non-blocking: release the grab so the menu stays open
-            # and clickable. (Was menu.after_idle(menu.unpost) — that instantly
-            # closed the menu, making right-click appear to do nothing.)
-            menu.grab_release()
+        self._popup_menu(menu, event)
 
     def _show_reorder_dialog(self):
         """Modal dialog to reorder services via up/down arrows."""
