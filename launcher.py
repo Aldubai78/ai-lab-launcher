@@ -1380,7 +1380,10 @@ class LauncherApp:
         try:
             menu.tk_popup(event.x_root, event.y_root)
         finally:
-            menu.after_idle(menu.unpost)
+            # tk_popup is non-blocking: release the grab so the menu stays open
+            # and clickable. (Was menu.after_idle(menu.unpost) — that instantly
+            # closed the menu, making right-click appear to do nothing.)
+            menu.grab_release()
 
     def _show_reorder_dialog(self):
         """Modal dialog to reorder services via up/down arrows."""
