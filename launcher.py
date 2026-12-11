@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 AI Lab Launcher — Multi-Service Dashboard
-One-click launcher for Storm Server (port 8001) and Vision Server (port 8083) on WSL.
+One-click launcher for Storm Server (port 8001) and Vision Server (port 8083) on native Linux (Omarchy).
 Thread-safe UI updates via root.after(). Terminal-only display (logs tab removed).
 """
 
@@ -14,7 +14,6 @@ import tkinter as tk
 
 # ── Configuration ────────────────────────────────────────────────
 
-WSL_DISTRO = "Ubuntu-24.04"
 LLAMA_SERVER_PATH = "/home/allen/llama.cpp/build/bin/llama-server"
 
 # ── JSON Persistence ────────────────────────────────────────────────
@@ -25,7 +24,9 @@ import logging
 import time as _time
 
 # ── Logging Setup ────────────────────────────────────────────────
-_LOG_DIR = "C:/Users/User/ai-lab-launcher/logs"
+import os as _os
+_LOG_DIR = _os.path.expanduser("~/ai-lab-launcher/logs")
+_os.makedirs(_LOG_DIR, exist_ok=True)
 LOG_FILE = f"{_LOG_DIR}/launcher.log"
 
 logger = logging.getLogger("Launcher")
@@ -335,7 +336,7 @@ class LauncherApp:
 
             # Check if tmux session exists
             result = sp.run(
-                ["wsl", "-d", WSL_DISTRO, "--", "tmux", "has-session", "-t", svc["tmux_session"]],
+                ["tmux", "has-session", "-t", svc["tmux_session"]],
                 capture_output=True, encoding="utf-8", text=True, timeout=15,
             )
             if result.returncode == 0:
@@ -827,7 +828,7 @@ class LauncherApp:
         """Capture the visible pane from a tmux session."""
         try:
             result = subprocess.run(
-                ["wsl", "-d", WSL_DISTRO, "--", "tmux", "capture-pane", "-t", svc["tmux_session"], "-J", "-p", "-S", f"-{lines}"],
+                ["tmux", "capture-pane", "-t", svc["tmux_session"], "-J", "-p", "-S", f"-{lines}"],
                 capture_output=True,
                 encoding="utf-8",
                 text=True,
@@ -840,7 +841,7 @@ class LauncherApp:
         except subprocess.TimeoutExpired:
             return "(timeout reading terminal)"
         except FileNotFoundError:
-            return "(tmux not available in WSL)"
+            return "(tmux not available)"
         except Exception as e:
             return f"(error: {e})"
 
@@ -1065,7 +1066,7 @@ class LauncherApp:
             # Process-only service — just check tmux session exists
             try:
                 result = subprocess.run(
-                    ["wsl", "-d", WSL_DISTRO, "--", "tmux", "has-session",
+                    ["tmux", "has-session",
                      "-t", svc["tmux_session"]],
                     capture_output=True, encoding="utf-8", text=True,
                 )
@@ -1458,7 +1459,7 @@ class LauncherApp:
             try:
                 # Use 'tailscale funnel status' — it reliably outputs 'Funnel on:' or 'No serve config'
                 result = subprocess.run(
-                    ["wsl", "-d", WSL_DISTRO, "--", "tailscale", "funnel", "status"],
+                    ["tailscale", "funnel", "status"],
                     capture_output=True, encoding="utf-8", text=True, timeout=8,
                 )
                 if result.returncode != 0 or not result.stdout.strip():
@@ -1477,7 +1478,7 @@ class LauncherApp:
                     funnel_active[0] = False
 
             except Exception:
-                # WSL not available, tailscale not installed, etc.
+                # tailscale not installed / not running, etc.
                 # Default to INACTIVE — safe fallback
                 pass
             finally:
@@ -1532,7 +1533,7 @@ class LauncherApp:
             def _run():
                 try:
                     result = subprocess.run(
-                        ["wsl", "-d", WSL_DISTRO, "--", "bash", "-c",
+                        ["bash", "-c",
                          "cd ~/.openclaw/workspace/projects/the-storm && source venv/bin/activate && tailscale funnel --bg --set-path / http://127.0.0.1:8001"],
                         capture_output=True, encoding="utf-8", text=True, timeout=15,
                     )
@@ -1540,7 +1541,7 @@ class LauncherApp:
                         import time
                         time.sleep(3)
                         url_result = subprocess.run(
-                            ["wsl", "-d", WSL_DISTRO, "--", "tailscale", "funnel", "status"],
+                            ["tailscale", "funnel", "status"],
                             capture_output=True, encoding="utf-8", text=True, timeout=8,
                         )
                         if url_result.returncode == 0 and url_result.stdout.strip():
@@ -1583,7 +1584,7 @@ class LauncherApp:
             def _run():
                 try:
                     result = subprocess.run(
-                        ["wsl", "-d", WSL_DISTRO, "--", "tailscale", "funnel", "reset"],
+                        ["tailscale", "funnel", "reset"],
                         capture_output=True, encoding="utf-8", text=True, timeout=15,
                     )
                     if result.returncode == 0:
@@ -1814,7 +1815,7 @@ class LauncherApp:
                 tmux_name = svc.get("tmux_session", "")
                 try:
                     subprocess.run(
-                        ["wsl", "-d", WSL_DISTRO, "--", "tmux", "kill-session", "-t", tmux_name],
+                        ["tmux", "kill-session", "-t", tmux_name],
                         capture_output=True, encoding="utf-8", text=True, timeout=5,
                     )
                 except Exception as e:
@@ -1891,7 +1892,7 @@ class LauncherApp:
             ("name",  "Name * (Max 24 characters)", "Archivist (Qwen3.5-9B)", True,  "entry"),
             ("port",  "Port * (0=process-only)",  "8081",           True,  "entry"),
             ("tmux",  "tmux session","archivist",              False, "entry"),
-            ("log",   "Log file",    "/mnt/c/Users/User/ai-lab-launcher/logs/archivist.log",   False, "entry"),
+            ("log",   "Log file",    "~/ai-lab-launcher/logs/archivist.log",   False, "entry"),
             ("cmd",   "Command *",   "",                       True,  "textbox"),
         ]
 
@@ -1981,7 +1982,7 @@ class LauncherApp:
                     entry_refs["tmux"].delete(0, "end")
                     entry_refs["tmux"].insert(0, f"{k}_server")
                     entry_refs["log"].delete(0, "end")
-                    entry_refs["log"].insert(0, f"/mnt/c/Users/User/ai-lab-launcher/logs/{k}.log")
+                    entry_refs["log"].insert(0, f"~/ai-lab-launcher/logs/{k}.log")
             entry_refs["key"].bind("<KeyRelease>", _on_key_change)
 
         # ── Buttons ──
@@ -2037,7 +2038,7 @@ class LauncherApp:
                     "name": name,
                     "port": int(port_s),
                     "tmux_session": tmux or svc.get("tmux_session", f"{key}_server"),
-                    "log_file": log_f or svc.get("log_file", f"/mnt/c/Users/User/ai-lab-launcher/logs/{key}.log"),
+                    "log_file": log_f or svc.get("log_file", f"~/ai-lab-launcher/logs/{key}.log"),
                     "command": cmd,
                 }
             else:
@@ -2046,7 +2047,7 @@ class LauncherApp:
                     "name": name,
                     "port": int(port_s),
                     "tmux_session": tmux or f"{key}_server",
-                    "log_file": log_f or f"/mnt/c/Users/User/ai-lab-launcher/logs/{key}.log",
+                    "log_file": log_f or f"~/ai-lab-launcher/logs/{key}.log",
                     "command": cmd,
                 }
                 SERVICE_ORDER.append(key)
@@ -2142,7 +2143,7 @@ class LauncherApp:
             # Force-kill tmux session (no countdown)
             try:
                 subprocess.run(
-                    ["wsl", "-d", WSL_DISTRO, "--", "tmux", "kill-session", "-t", svc["tmux_session"]],
+                    ["tmux", "kill-session", "-t", svc["tmux_session"]],
                     capture_output=True, encoding="utf-8", text=True, timeout=5,
                 )
             except Exception:
@@ -2325,7 +2326,7 @@ class LauncherApp:
         
         # Check if already running (idempotent guard)
         result = subprocess.run(
-            ["wsl", "-d", WSL_DISTRO, "--", "tmux", "has-session", "-t", svc["tmux_session"]],
+            ["tmux", "has-session", "-t", svc["tmux_session"]],
             capture_output=True,
             encoding="utf-8",
             text=True,
@@ -2356,8 +2357,7 @@ class LauncherApp:
         )
         try:
             subprocess.run(
-                ["wsl", "-d", WSL_DISTRO, "--",
-                 "tmux", "new-session", "-d",
+                ["tmux", "new-session", "-d",
                  "-s", svc["tmux_session"],
                  "-x", "220", "-y", "60",
                  f"bash -c 'export PYTHONUNBUFFERED=1; {svc['command']} 2>&1 | tee {svc['log_file']}; tail -f /dev/null & wait'"],
@@ -2370,8 +2370,8 @@ class LauncherApp:
             return False
         except FileNotFoundError:
             if refs:
-                self.root.after(0, lambda k=key, r=refs: r["status_label"].configure(text="❌ WSL not available", text_color="#ff4444"))
-            logger.error("[START] FileNotFoundError for %s — WSL may not be installed", key)
+                self.root.after(0, lambda k=key, r=refs: r["status_label"].configure(text="❌ Failed to start", text_color="#ff4444"))
+            logger.error("[START] FileNotFoundError for %s — command not found?", key)
             return False
         except OSError as e:
             if refs:
@@ -2411,7 +2411,7 @@ class LauncherApp:
         # Send Ctrl+C to tmux session
         try:
             subprocess.run(
-                ["wsl", "-d", WSL_DISTRO, "--", "tmux", "send-keys", "-t", svc["tmux_session"], "C-c"],
+                ["tmux", "send-keys", "-t", svc["tmux_session"], "C-c"],
                 capture_output=True, encoding="utf-8", text=True, timeout=3,
             )
         except Exception:
@@ -2436,12 +2436,12 @@ class LauncherApp:
             # Force kill if still running
             try:
                 result = subprocess.run(
-                    ["wsl", "-d", WSL_DISTRO, "--", "tmux", "has-session", "-t", svc["tmux_session"]],
+                    ["tmux", "has-session", "-t", svc["tmux_session"]],
                     capture_output=True, encoding="utf-8", text=True,
                 )
                 if result.returncode == 0:
                     subprocess.run(
-                        ["wsl", "-d", WSL_DISTRO, "--", "tmux", "kill-session", "-t", svc["tmux_session"]],
+                        ["tmux", "kill-session", "-t", svc["tmux_session"]],
                         capture_output=True, encoding="utf-8", text=True, timeout=5,
                     )
             except Exception as e:
@@ -2450,7 +2450,7 @@ class LauncherApp:
             # Verify kill actually worked before telling user "Stopped"
             try:
                 verify = subprocess.run(
-                    ["wsl", "-d", WSL_DISTRO, "--", "tmux", "has-session", "-t", svc["tmux_session"]],
+                    ["tmux", "has-session", "-t", svc["tmux_session"]],
                     capture_output=True, encoding="utf-8", text=True, timeout=5,
                 )
                 if verify.returncode == 0:
