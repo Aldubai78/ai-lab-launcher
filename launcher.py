@@ -214,7 +214,7 @@ class LauncherApp:
             gpu_label = ctk.CTkLabel(
                 gpu_frame,
                 text="--",
-                font=ctk.CTkFont(family=APP_FONT, size=20),  # 14 × 1.4 ≈ 20
+                font=ctk.CTkFont(family=APP_FONT, size=25),  # 14 × 1.4 ≈ 20
                 fg_color="#0d0d0d",
                 bg_color="#0d0d0d",
             )
@@ -227,7 +227,7 @@ class LauncherApp:
         self._btn_reorder = ctk.CTkButton(
             btn_frame,
             text="↻",
-            font=ctk.CTkFont(size=18, weight="bold"),
+            font=ctk.CTkFont(family=APP_FONT, size=22, weight="bold"),
             width=42,
             height=36,
             fg_color="#333",
@@ -240,7 +240,7 @@ class LauncherApp:
         self._btn_standard = ctk.CTkButton(
             btn_frame,
             text="⭐",
-            font=ctk.CTkFont(size=18, weight="bold"),
+            font=ctk.CTkFont(family=APP_FONT, size=22, weight="bold"),
             width=42,
             height=36,
             fg_color="#333",
@@ -252,8 +252,8 @@ class LauncherApp:
         self._btn_standard.pack(side="left", padx=(0, 2))
         self._btn_full = ctk.CTkButton(
             btn_frame,
-            text="⊞",
-            font=ctk.CTkFont(size=20, weight="bold"),
+            text="▦",
+            font=ctk.CTkFont(family=APP_FONT, size=25, weight="bold"),
             width=42,
             height=36,
             fg_color="#333",
@@ -266,7 +266,7 @@ class LauncherApp:
         self._btn_tailscale = ctk.CTkButton(
             btn_frame,
             text="🌐",
-            font=ctk.CTkFont(size=18),
+            font=ctk.CTkFont(family=APP_FONT, size=22),
             width=42,
             height=36,
             fg_color="#333",
@@ -279,7 +279,7 @@ class LauncherApp:
         self._btn_add = ctk.CTkButton(
             btn_frame,
             text="+",
-            font=ctk.CTkFont(size=18, weight="bold"),
+            font=ctk.CTkFont(family=APP_FONT, size=22, weight="bold"),
             width=42,
             height=36,
             fg_color="#333",
@@ -294,7 +294,7 @@ class LauncherApp:
         self._btn_shutdown = ctk.CTkButton(
             btn_frame,
             text="⏻",
-            font=ctk.CTkFont(size=18, weight="bold"),
+            font=ctk.CTkFont(family=APP_FONT, size=22, weight="bold"),
             width=42,
             height=36,
             fg_color="#333",
@@ -464,7 +464,7 @@ class LauncherApp:
         refs["status_label"] = ctk.CTkLabel(
             strip_header,
             text="⚫",
-            font=ctk.CTkFont(size=12),
+            font=ctk.CTkFont(family=APP_FONT, size=15),
             text_color="#8b1e1e",
         )
         refs["status_label"].pack(side="left", padx=(0, 6))
@@ -473,7 +473,7 @@ class LauncherApp:
         title_label = ctk.CTkLabel(
             strip_header,
             text=svc['name'],
-            font=ctk.CTkFont(size=13, weight="bold"),
+            font=ctk.CTkFont(family=APP_FONT, size=16, weight="bold"),
         )
         title_label.pack(side="left")
 
@@ -481,7 +481,7 @@ class LauncherApp:
         refs["collapse_btn"] = ctk.CTkButton(
             strip_header,
             text="▶",
-            font=ctk.CTkFont(size=12),
+            font=ctk.CTkFont(family=APP_FONT, size=15),
             width=32,
             height=28,
             fg_color="#2d7d46",
@@ -519,7 +519,7 @@ class LauncherApp:
         title_label2 = ctk.CTkLabel(
             panel_header,
             text=svc['name'],
-            font=ctk.CTkFont(size=14, weight="bold"),
+            font=ctk.CTkFont(family=APP_FONT, size=18, weight="bold"),
         )
         title_label2.pack(side="left")
 
@@ -527,7 +527,7 @@ class LauncherApp:
         refs["collapse_btn_panel"] = ctk.CTkButton(
             panel_header,
             text="▼",
-            font=ctk.CTkFont(size=10),
+            font=ctk.CTkFont(family=APP_FONT, size=12),
             width=32,
             height=28,
             fg_color="#333",
@@ -542,7 +542,7 @@ class LauncherApp:
         refs["status_label_panel"] = ctk.CTkLabel(
             panel_header,
             text="⚫ Stopped",
-            font=ctk.CTkFont(size=11),
+            font=ctk.CTkFont(family=APP_FONT, size=14),
             text_color="#8b1e1e",
         )
 
@@ -550,7 +550,7 @@ class LauncherApp:
         detail_label = ctk.CTkLabel(
             panel_header,
             text=f"Port {svc['port']}  |  tmux: {svc['tmux_session']}",
-            font=ctk.CTkFont(size=10),
+            font=ctk.CTkFont(family=APP_FONT, size=12),
             text_color="#666",
         )
 
@@ -558,7 +558,7 @@ class LauncherApp:
         sep = ctk.CTkLabel(
             panel_header,
             text=" | ",
-            font=ctk.CTkFont(size=10),
+            font=ctk.CTkFont(family=APP_FONT, size=12),
             text_color="#666",
         )
 
@@ -574,7 +574,7 @@ class LauncherApp:
         refs["toggle_btn"] = ctk.CTkButton(
             btn_frame,
             text="▶  Start",
-            font=ctk.CTkFont(size=13, weight="bold"),
+            font=ctk.CTkFont(family=APP_FONT, size=16, weight="bold"),
             width=170,
             height=32,
             fg_color="#2d7d46",
@@ -587,8 +587,8 @@ class LauncherApp:
         # Edit button (visible only when expanded)
         refs["edit_btn"] = ctk.CTkButton(
             btn_frame,
-            text="    ✏️",
-            font=ctk.CTkFont(size=16),
+            text="✎",
+            font=ctk.CTkFont(family=APP_FONT, size=20),
             width=32,
             height=32,
             fg_color="#c4a20d",
@@ -602,8 +602,8 @@ class LauncherApp:
         # Delete button (visible only when expanded)
         refs["delete_btn"] = ctk.CTkButton(
             btn_frame,
-            text="    🗑️",
-            font=ctk.CTkFont(size=16),
+            text="🗑",
+            font=ctk.CTkFont(family=APP_FONT, size=20),
             width=32,
             height=32,
             fg_color="#c43a3a",
@@ -617,8 +617,8 @@ class LauncherApp:
         # Kill button (visible only when expanded)
         refs["kill_btn"] = ctk.CTkButton(
             btn_frame,
-            text="    ☠️",
-            font=ctk.CTkFont(size=16),
+            text="☠",
+            font=ctk.CTkFont(family=APP_FONT, size=20),
             width=32,
             height=32,
             fg_color="#555555",
@@ -642,7 +642,7 @@ class LauncherApp:
         # Terminal-only textbox (no tabs) — CTkTextbox has built-in scrollbars (activate_scrollbars=True default)
         refs["log_text"] = ctk.CTkTextbox(
             log_text_frame,
-            font=ctk.CTkFont(family=APP_FONT, size=11),
+            font=ctk.CTkFont(family=APP_FONT, size=14),
             state="disabled",
             wrap="char",
             fg_color="#0d0d0d",
@@ -661,7 +661,7 @@ class LauncherApp:
         refs["detach_btn"] = ctk.CTkButton(
             toolbar,
             text="📌 Detach",
-            font=ctk.CTkFont(size=10),
+            font=ctk.CTkFont(family=APP_FONT, size=12),
             width=80,
             height=24,
             fg_color="#333",
@@ -738,7 +738,7 @@ class LauncherApp:
         dock_btn = ctk.CTkButton(
             float_toolbar,
             text="📌 Dock",
-            font=ctk.CTkFont(size=10),
+            font=ctk.CTkFont(family=APP_FONT, size=12),
             width=80,
             height=24,
             fg_color="#333",
@@ -752,7 +752,7 @@ class LauncherApp:
         # Floating textbox (same as inline)
         float_text = ctk.CTkTextbox(
             log_window,
-            font=ctk.CTkFont(family=APP_FONT, size=11),
+            font=ctk.CTkFont(family=APP_FONT, size=14),
             state="disabled",
             wrap="char",
             fg_color="#0d0d0d",
@@ -878,6 +878,18 @@ class LauncherApp:
         if "status_label_panel" in refs:
             refs["status_label_panel"].configure(text="⏳ Starting...", text_color="#e6a800")
         refs["toggle_btn"].configure(text="⏳  Starting...", fg_color="#e6a800", hover_color="#c49200")
+
+    def _reset_to_stopped(self, key):
+        """Clear the starting/running flags and show the Stopped state.
+        Called when a start attempt fails so the user can retry (fixes the
+        'stuck on Starting..., can't relaunch' bug)."""
+        state = self.service_states.get(key)
+        if state is not None:
+            state._starting = False
+            state.running = False
+            state._stop_event.set()  # stop any orphan poll thread
+        self.root.after(0, self._update_service_ui, key, False)
+
 
     def _update_service_ui(self, key, running: bool):
         """Thread-safe UI update for a specific service."""
@@ -1084,6 +1096,19 @@ class LauncherApp:
         For port > 0: checks TCP socket connectivity.
         For port == 0 (process-only): checks tmux session is alive.
         """
+        # tmux-aware: if this service owns a tmux session and it's gone, it's
+        # stopped — regardless of whether some OTHER process holds the port.
+        # (Fixes state desync where a stale port reader made a dead service
+        # look 'running', which contributed to the stuck-start bug.)
+        session = svc.get("tmux_session")
+        if session:
+            try:
+                r = subprocess.run(["tmux", "has-session", "-t", session],
+                                   capture_output=True, text=True, timeout=3)
+                if r.returncode != 0:
+                    return False
+            except Exception:
+                pass  # tmux error — fall through to port check
         if svc.get("port", 0) == 0:
             # Process-only service — just check tmux session exists
             try:
@@ -1132,12 +1157,12 @@ class LauncherApp:
         sel_frame = ctk.CTkFrame(self._std_dialog, fg_color="transparent")
         sel_frame.pack(fill="x", padx=12, pady=(8, 4))
         
-        ctk.CTkButton(sel_frame, text="Select All", font=ctk.CTkFont(size=12),
+        ctk.CTkButton(sel_frame, text="Select All", font=ctk.CTkFont(family=APP_FONT, size=15),
                       fg_color="#2d7d46", hover_color="#3a9e5a",
                       text_color="white", corner_radius=4,
                       width=100, height=32,
                       command=lambda: [var.set(1) for var in self._std_vars.values()]).pack(side="left", padx=(4, 2))
-        ctk.CTkButton(sel_frame, text="Deselect All", font=ctk.CTkFont(size=12),
+        ctk.CTkButton(sel_frame, text="Deselect All", font=ctk.CTkFont(family=APP_FONT, size=15),
                       fg_color="#8b4513", hover_color="#a0522d",
                       text_color="white", corner_radius=4,
                       width=100, height=32,
@@ -1163,7 +1188,7 @@ class LauncherApp:
             # Checkbox
             chk = ctk.CTkCheckBox(
                 row, text=f" {name}",
-                variable=var, font=ctk.CTkFont(size=11),
+                variable=var, font=ctk.CTkFont(family=APP_FONT, size=14),
                 width=280,
             )
             # Fix: CTkCheckBox ignores IntVar(value=1) at init — force sync
@@ -1177,7 +1202,7 @@ class LauncherApp:
             status = "●" if running else "○"
             color = "#4caf50" if running else "#888"
             lbl = ctk.CTkLabel(
-                row, text=f" {status}", font=ctk.CTkFont(size=12),
+                row, text=f" {status}", font=ctk.CTkFont(family=APP_FONT, size=15),
                 text_color=color,
             )
             lbl.pack(side="left", padx=(2, 0))
@@ -1266,21 +1291,21 @@ class LauncherApp:
                 pass
 
         # Start button (green) — launches selected services
-        ctk.CTkButton(btn_row, text="Start", font=ctk.CTkFont(size=12, weight="bold"),
+        ctk.CTkButton(btn_row, text="Start", font=ctk.CTkFont(family=APP_FONT, size=15, weight="bold"),
                       fg_color="#2d7d46", hover_color="#3a9e5a",
                       text_color="white", corner_radius=4,
                       width=100, height=32,
                       command=on_start).pack(side="left", padx=(4, 2))
 
         # Save button (blue) — saves selection only
-        ctk.CTkButton(btn_row, text="Save", font=ctk.CTkFont(size=12),
+        ctk.CTkButton(btn_row, text="Save", font=ctk.CTkFont(family=APP_FONT, size=15),
                       fg_color="#1565c0", hover_color="#1976d2",
                       text_color="white", corner_radius=4,
                       width=100, height=32,
                       command=on_save).pack(side="left", padx=(2, 2))
 
         # Close button (grey) — closes dialog
-        ctk.CTkButton(btn_row, text="Close", font=ctk.CTkFont(size=12),
+        ctk.CTkButton(btn_row, text="Close", font=ctk.CTkFont(family=APP_FONT, size=15),
                       fg_color="#555", hover_color="#666",
                       text_color="white", corner_radius=4,
                       width=100, height=32,
@@ -1388,13 +1413,13 @@ class LauncherApp:
 
                 # Name label
                 name = SERVICES[key]["name"] if key in SERVICES else key
-                lbl = ctk.CTkLabel(row, text=f"  {name}", font=ctk.CTkFont(size=12), anchor="w")
+                lbl = ctk.CTkLabel(row, text=f"  {name}", font=ctk.CTkFont(family=APP_FONT, size=15), anchor="w")
                 lbl.pack(side="left", fill="x", expand=True, padx=4)
 
                 # Up/Down arrows
                 up_btn = ctk.CTkButton(
                     row, text="⬆", width=32, height=28,
-                    font=ctk.CTkFont(size=14),
+                    font=ctk.CTkFont(family=APP_FONT, size=18),
                     fg_color="#333", hover_color="#555",
                     text_color="#aaa", corner_radius=3,
                     command=lambda i=i: move_up(i),
@@ -1403,7 +1428,7 @@ class LauncherApp:
 
                 down_btn = ctk.CTkButton(
                     row, text="⬇", width=32, height=28,
-                    font=ctk.CTkFont(size=14),
+                    font=ctk.CTkFont(family=APP_FONT, size=18),
                     fg_color="#333", hover_color="#555",
                     text_color="#aaa", corner_radius=3,
                     command=lambda i=i: move_down(i),
@@ -1435,12 +1460,12 @@ class LauncherApp:
             self._rebuild_all_service_blocks()
             dialog.destroy()
 
-        ctk.CTkButton(btn_row, text="Save", font=ctk.CTkFont(size=12, weight="bold"),
+        ctk.CTkButton(btn_row, text="Save", font=ctk.CTkFont(family=APP_FONT, size=15, weight="bold"),
                       fg_color="#2d7d46", hover_color="#3a9e5a",
                       text_color="white", corner_radius=4,
                       width=100, height=32,
                       command=on_save).pack(side="left", padx=(4, 2))
-        ctk.CTkButton(btn_row, text="Cancel", font=ctk.CTkFont(size=12),
+        ctk.CTkButton(btn_row, text="Cancel", font=ctk.CTkFont(family=APP_FONT, size=15),
                       fg_color="#555", hover_color="#777",
                       text_color="white", corner_radius=4,
                       width=100, height=32,
@@ -1521,7 +1546,7 @@ class LauncherApp:
         status_label = ctk.CTkLabel(
             dialog,
             text="Checking Tailscale status...",
-            font=ctk.CTkFont(size=12),
+            font=ctk.CTkFont(family=APP_FONT, size=15),
             text_color="#aaa",
         )
         status_label.pack(pady=(20, 8))
@@ -1529,7 +1554,7 @@ class LauncherApp:
         url_label = ctk.CTkLabel(
             dialog,
             text="",
-            font=ctk.CTkFont(family=APP_FONT, size=11),
+            font=ctk.CTkFont(family=APP_FONT, size=14),
             text_color="#4fc3f7",
         )
         url_label.pack(pady=(0, 8))
@@ -1537,7 +1562,7 @@ class LauncherApp:
         status_text = ctk.CTkLabel(
             dialog,
             text="⚠️ Storm must be running for funnel to work",
-            font=ctk.CTkFont(size=10, slant="italic"),
+            font=ctk.CTkFont(family=APP_FONT, size=12, slant="italic"),
             text_color="#999",
         )
         status_text.pack(pady=(0, 20))
@@ -1637,7 +1662,7 @@ class LauncherApp:
         btn_activate = ctk.CTkButton(
             btn_row,
             text="Activate Funnel",
-            font=ctk.CTkFont(size=12, weight="bold"),
+            font=ctk.CTkFont(family=APP_FONT, size=15, weight="bold"),
             width=130, height=36,
             fg_color="#2d7d46", hover_color="#3a9e5a",
             text_color="white",
@@ -1649,7 +1674,7 @@ class LauncherApp:
         btn_deactivate = ctk.CTkButton(
             btn_row,
             text="Deactivate Funnel",
-            font=ctk.CTkFont(size=12, weight="bold"),
+            font=ctk.CTkFont(family=APP_FONT, size=15, weight="bold"),
             width=130, height=36,
             fg_color="#8b1e1e", hover_color="#a83232",
             text_color="white",
@@ -1661,7 +1686,7 @@ class LauncherApp:
         ctk.CTkButton(
             btn_row,
             text="Close",
-            font=ctk.CTkFont(size=12),
+            font=ctk.CTkFont(family=APP_FONT, size=15),
             width=130, height=36,
             fg_color="#555", hover_color="#777",
             text_color="white",
@@ -1691,7 +1716,7 @@ class LauncherApp:
         ctk.CTkLabel(
             dialog,
             text="⚠️ You are about to close the launcher.\nServices will continue running.",
-            font=ctk.CTkFont(size=13),
+            font=ctk.CTkFont(family=APP_FONT, size=16),
             text_color="#ff6b6b",
             anchor="center",
         ).pack(pady=(20, 8))
@@ -1699,7 +1724,7 @@ class LauncherApp:
         ctk.CTkLabel(
             dialog,
             text="Choose an option below.",
-            font=ctk.CTkFont(size=11),
+            font=ctk.CTkFont(family=APP_FONT, size=14),
             text_color="#aaa",
         ).pack(pady=(0, 20))
 
@@ -1722,7 +1747,7 @@ class LauncherApp:
 
         # Close Launcher — "leave my stuff running" (top, separate)
         btn = ctk.CTkButton(dialog, text="Close Launcher",
-                      font=ctk.CTkFont(size=12),
+                      font=ctk.CTkFont(family=APP_FONT, size=15),
                       fg_color="#555", hover_color="#777",
                       text_color="white", corner_radius=4,
                       width=160, height=36,
@@ -1731,26 +1756,26 @@ class LauncherApp:
 
         # Divider — separates "close but continue" from "shut it down"
         ctk.CTkLabel(dialog, text="────────────",
-                     font=ctk.CTkFont(size=12),
+                     font=ctk.CTkFont(family=APP_FONT, size=15),
                      text_color="#666").pack(pady=(0, 8))
 
         # Shutdown buttons — the nuclear options below
         ctk.CTkButton(dialog, text="Force Kill & Close",
-                      font=ctk.CTkFont(size=12),
+                      font=ctk.CTkFont(family=APP_FONT, size=15),
                       fg_color="#8b1e1e", hover_color="#a83232",
                       text_color="white", corner_radius=4,
                       width=160, height=36,
                       command=on_force_kill).pack(pady=(0, 4))
 
         ctk.CTkButton(dialog, text="Shutdown All & Close",
-                      font=ctk.CTkFont(size=12),
+                      font=ctk.CTkFont(family=APP_FONT, size=15),
                       fg_color="#2d7d46", hover_color="#3a9e5a",
                       text_color="white", corner_radius=4,
                       width=160, height=36,
                       command=on_shutdown).pack(pady=4)
 
         ctk.CTkButton(dialog, text="Cancel",
-                      font=ctk.CTkFont(size=12),
+                      font=ctk.CTkFont(family=APP_FONT, size=15),
                       fg_color="#555", hover_color="#777",
                       text_color="white", corner_radius=4,
                       width=160, height=36,
@@ -1787,12 +1812,12 @@ class LauncherApp:
             prog.geometry(f"+{x}+{y}")
 
             title_label = ctk.CTkLabel(prog, text="Shutting down services...",
-                                       font=ctk.CTkFont(size=14, weight="bold"))
+                                       font=ctk.CTkFont(family=APP_FONT, size=18, weight="bold"))
             title_label.pack(pady=(20, 8))
 
             status_text = ctk.StringVar(value=f"Stopping {len(running_services)} service(s)...")
             status_label = ctk.CTkLabel(prog, textvariable=status_text,
-                                        font=ctk.CTkFont(size=11),
+                                        font=ctk.CTkFont(family=APP_FONT, size=14),
                                         text_color="#aaa")
             status_label.pack(pady=(0, 12))
 
@@ -1857,11 +1882,11 @@ class LauncherApp:
             y = self.root.winfo_y() + (self.root.winfo_height() - 200) // 2
             prog.geometry(f"+{x}+{y}")
 
-            ctk.CTkLabel(prog, text="☠️ Force-killed all services.",
-                        font=ctk.CTkFont(size=14)).pack(pady=(30, 8))
+            ctk.CTkLabel(prog, text="☠ Force-killed all services.",
+                        font=ctk.CTkFont(family=APP_FONT, size=22)).pack(pady=(30, 8))
             status_text = ctk.StringVar(value="Closing...")
             ctk.CTkLabel(prog, textvariable=status_text,
-                        font=ctk.CTkFont(size=11), text_color="#aaa").pack()
+                        font=ctk.CTkFont(family=APP_FONT, size=14), text_color="#aaa").pack()
 
             prog.after(2000, lambda: (prog.destroy(), self.root.destroy()))
 
@@ -1930,23 +1955,23 @@ class LauncherApp:
             
             req_mark = " *" if required else ""
             ctk.CTkLabel(row, text=label, width=100, anchor="w",
-                         font=ctk.CTkFont(size=11)).pack(side="left", padx=(4, 8))
+                         font=ctk.CTkFont(family=APP_FONT, size=14)).pack(side="left", padx=(4, 8))
 
             if etype == "textbox":
-                widget = ctk.CTkTextbox(scroll, font=ctk.CTkFont(family=APP_FONT, size=10),
+                widget = ctk.CTkTextbox(scroll, font=ctk.CTkFont(family=APP_FONT, size=12),
                                         height=80, width=460)
             else:
                 if is_edit:
-                    widget = ctk.CTkEntry(scroll, font=ctk.CTkFont(size=11), height=28)
+                    widget = ctk.CTkEntry(scroll, font=ctk.CTkFont(family=APP_FONT, size=14), height=28)
                 else:
-                    widget = ctk.CTkEntry(scroll, font=ctk.CTkFont(size=11), height=28,
+                    widget = ctk.CTkEntry(scroll, font=ctk.CTkFont(family=APP_FONT, size=14), height=28,
                                           placeholder_text=placeholder)
 
             widget.bind("<Button-3>", lambda e, w=widget: self._show_ctx(e))
             widget.pack(fill="x" if etype == "entry" else "both", expand=(etype == "textbox"),
                         padx=4, pady=(0, 2))
 
-            err = ctk.CTkLabel(scroll, text="", font=ctk.CTkFont(size=9), text_color="#ff6b6b")
+            err = ctk.CTkLabel(scroll, text="", font=ctk.CTkFont(family=APP_FONT, size=11), text_color="#ff6b6b")
             err.pack(fill="x", padx=4, pady=(0, 2))
 
             entry_refs[prefix] = widget
@@ -1956,7 +1981,7 @@ class LauncherApp:
         if "name" in entry_refs:
             name_count_label = ctk.CTkLabel(
                 scroll, text=f"{len(entry_refs['name'].get().strip())}/{MAX_NAME_LEN}",
-                font=ctk.CTkFont(size=9), text_color="#888"
+                font=ctk.CTkFont(family=APP_FONT, size=11), text_color="#888"
             )
             name_count_label.pack(fill="x", padx=4, pady=(0, 2))
 
@@ -2094,11 +2119,11 @@ class LauncherApp:
             self._form_dialog.destroy()
 
         btn_text = "Save" if is_edit else "Add"
-        ctk.CTkButton(btn_row, text=btn_text, font=ctk.CTkFont(size=12, weight="bold"),
+        ctk.CTkButton(btn_row, text=btn_text, font=ctk.CTkFont(family=APP_FONT, size=15, weight="bold"),
                       width=100, height=32, fg_color="#2d7d46", hover_color="#3a9e5a",
                       command=on_ok).pack(side="left", padx=(4, 2))
 
-        ctk.CTkButton(btn_row, text="Cancel", font=ctk.CTkFont(size=12),
+        ctk.CTkButton(btn_row, text="Cancel", font=ctk.CTkFont(family=APP_FONT, size=15),
                       width=100, height=32, fg_color="#333", hover_color="#555",
                       command=lambda: self._form_dialog.destroy()).pack(side="right", padx=(2, 4))
 
@@ -2141,7 +2166,7 @@ class LauncherApp:
         ctk.CTkLabel(
             self._kill_dialog,
             text=f"Force-kill \"{svc.get('name', key)}\"?\n\nThis will immediately terminate the process\nwith no graceful shutdown or cleanup.",
-            font=ctk.CTkFont(size=12),
+            font=ctk.CTkFont(family=APP_FONT, size=15),
             wraplength=350,
             text_color="#ff6b6b",
         ).pack(pady=(20, 10))
@@ -2149,7 +2174,7 @@ class LauncherApp:
         ctk.CTkLabel(
             self._kill_dialog,
             text="This cannot be undone.",
-            font=ctk.CTkFont(size=11, slant="italic"),
+            font=ctk.CTkFont(family=APP_FONT, size=14, slant="italic"),
             text_color="#999",
         ).pack(pady=(0, 20))
 
@@ -2181,10 +2206,10 @@ class LauncherApp:
 
         btn_row = ctk.CTkFrame(self._kill_dialog, fg_color="transparent")
         btn_row.pack(side="bottom", fill="x", padx=16, pady=(4, 8))
-        ctk.CTkButton(btn_row, text="Kill", font=ctk.CTkFont(size=12, weight="bold"),
+        ctk.CTkButton(btn_row, text="Kill", font=ctk.CTkFont(family=APP_FONT, size=15, weight="bold"),
                       width=100, height=32, fg_color="#cc3333", hover_color="#e04040",
                       text_color="white", command=do_kill).pack(side="left", padx=(4, 2))
-        ctk.CTkButton(btn_row, text="Cancel", font=ctk.CTkFont(size=12),
+        ctk.CTkButton(btn_row, text="Cancel", font=ctk.CTkFont(family=APP_FONT, size=15),
                       width=100, height=32, fg_color="#333", hover_color="#555",
                       command=lambda: self._kill_dialog.destroy()).pack(side="right", padx=(2, 4))
 
@@ -2217,14 +2242,14 @@ class LauncherApp:
         ctk.CTkLabel(
             self._delete_dialog,
             text=f"Are you sure you want to delete\n\"{svc.get('name', key)}\"?\nThis action cannot be undone.",
-            font=ctk.CTkFont(size=12),
+            font=ctk.CTkFont(family=APP_FONT, size=15),
             wraplength=350
         ).pack(pady=(20, 10))
         
         ctk.CTkLabel(
             self._delete_dialog,
             text="Service must be stopped before deletion.",
-            font=ctk.CTkFont(size=11, slant="italic"),
+            font=ctk.CTkFont(family=APP_FONT, size=14, slant="italic"),
             text_color="#999"
         ).pack(pady=(0, 20))
         
@@ -2273,10 +2298,10 @@ class LauncherApp:
         
         btn_row = ctk.CTkFrame(self._delete_dialog, fg_color="transparent")
         btn_row.pack(side="bottom", fill="x", padx=16, pady=(4, 8))
-        ctk.CTkButton(btn_row, text="Delete", font=ctk.CTkFont(size=12, weight="bold"),
+        ctk.CTkButton(btn_row, text="Delete", font=ctk.CTkFont(family=APP_FONT, size=15, weight="bold"),
                       width=100, height=32, fg_color="#a83232", hover_color="#c44040",
                       command=on_delete).pack(side="left", padx=(4, 2))
-        ctk.CTkButton(btn_row, text="Cancel", font=ctk.CTkFont(size=12),
+        ctk.CTkButton(btn_row, text="Cancel", font=ctk.CTkFont(family=APP_FONT, size=15),
                       width=100, height=32, fg_color="#333", hover_color="#555",
                       command=lambda: self._delete_dialog.destroy()).pack(side="right", padx=(2, 4))
         
@@ -2389,16 +2414,19 @@ class LauncherApp:
             if refs:
                 self.root.after(0, lambda k=key, r=refs: r["status_label"].configure(text="❌ Failed to start", text_color="#ff4444"))
             logger.error("[START] CalledProcessError for %s: %s", key, e)
+            self._reset_to_stopped(key)
             return False
         except FileNotFoundError:
             if refs:
                 self.root.after(0, lambda k=key, r=refs: r["status_label"].configure(text="❌ Failed to start", text_color="#ff4444"))
             logger.error("[START] FileNotFoundError for %s — command not found?", key)
+            self._reset_to_stopped(key)
             return False
         except OSError as e:
             if refs:
                 self.root.after(0, lambda k=key, r=refs: r["status_label"].configure(text="❌ OS Error", text_color="#ff4444"))
             logger.error("[START] OSError for %s: %s", key, e)
+            self._reset_to_stopped(key)
             return False
 
         # Mark starting BEFORE health poll thread so it doesn't show "Stopped"
