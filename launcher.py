@@ -2408,11 +2408,14 @@ class LauncherApp:
                         except Exception:
                             pass
 
-            # Rebuild all service blocks from current state
-            for svc_key in SERVICE_ORDER:
-                if svc_key in SERVICES:
-                    self._build_service_block(svc_key)
-            self._recalc_layout()
+            # Rebuild ALL service blocks from a clean slate. Do NOT call
+            # _build_service_block for survivors here — that would create a
+            # SECOND strip frame in the same grid cell (the old widgets are
+            # never destroyed), which is the "deleted one service but still
+            # see N servers / one shown twice" duplication bug. The full
+            # clear-and-rebuild (same path the reorder dialog uses) is the
+            # only safe way to refresh the list after a deletion.
+            self._rebuild_all_service_blocks()
 
             # Close dialog
             if hasattr(self, "_delete_dialog") and self._delete_dialog.winfo_exists():
