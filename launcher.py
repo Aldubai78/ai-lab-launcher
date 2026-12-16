@@ -375,6 +375,32 @@ class LauncherApp:
                 # Expand the panel after a short delay to let UI settle
                 self.root.after(200, lambda k=key: self._toggle_collapse(k))
 
+    @staticmethod
+    def _read_cpu_temp():
+        """Read AMD CPU temperature (Tctl) from sysfs hwmon. Returns float °C or None.
+
+        No sudo needed. Scans all hwmon chips for one named k10temp (AMD CPU).
+        """
+        try:
+            base = "/sys/class/hwmon"
+            for entry in _os.listdir(base):
+                hdir = _os.path.join(base, entry)
+                try:
+                    with open(_os.path.join(hdir, "name")) as f:
+                        if f.read().strip() != "k10temp":
+                            continue
+                    # Prefer Tctl (temp1), fall back to first temp*_input
+                    for cand in ("temp1_input", "temp2_input", "temp3_input"):
+                        p = _os.path.join(hdir, cand)
+                        if _os.path.exists(p):
+                            with open(p) as f:
+                                return int(f.read().strip()) / 1000.0
+                except (OSError, ValueError):
+                    continue
+        except OSError:
+            pass
+        return None
+
     def _poll_gpu(self):
         """Background thread: poll nvidia-smi every 2s."""
         while not self._gpu_stop.is_set():
@@ -426,6 +452,7 @@ class LauncherApp:
                             "ram_used": vm.used / (1024**3),
                             "ram_total": vm.total / (1024**3),
                         }
+                        sys_data["cpu_temp"] = self._read_cpu_temp()
                     except Exception:
                         sys_data = None
 
@@ -473,7 +500,18 @@ class LauncherApp:
             # Worst of CPU/RAM colour wins the whole line
             line_color = "#ff4444" if "#ff4444" in (cpu_color, ram_color) else (
                 "#ffcc00" if "#ffcc00" in (cpu_color, ram_color) else "#e8e8e8")
-            text = (f"CPU {int(cpu)}% · {sys_data['cores']} cores | "
+            # CPU temp segment (AMD Tctl): white <50°C, yellow 50-69, red >=70
+            cpu_temp = sys_data.get("cpu_temp")
+            if cpu_temp is not None:
+                temp_color = "#ff4444" if cpu_temp >= 70 else ("#ffcc00" if cpu_temp >= 50 else "#e8e8e8")
+                if temp_color == "#ff4444":
+                    line_color = "#ff4444"
+                elif temp_color == "#ffcc00" and line_color == "#e8e8e8":
+                    line_color = "#ffcc00"
+                temp_seg = f" · {int(cpu_temp)}°C"
+            else:
+                temp_seg = ""
+            text = (f"CPU {int(cpu)}% · {sys_data['cores']} cores{temp_seg} | "
                     f"RAM {sys_data['ram_used']:.1f}/{sys_data['ram_total']:.1f} GB")
             self._cpu_ram_label.configure(text=text, text_color=line_color)
         else:
