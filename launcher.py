@@ -211,6 +211,18 @@ class LauncherApp:
         # Left column: GPU labels
         gpu_frame = ctk.CTkFrame(gpu_strip, fg_color="transparent")
         gpu_frame.grid(row=0, column=0, sticky="ew", padx=(0, 8))
+
+        # CPU/RAM label (top line, above the GPU lines)
+        self._cpu_ram_label = ctk.CTkLabel(
+            gpu_frame,
+            text="CPU -- | RAM --/-- GB",
+            font=ctk.CTkFont(family=APP_FONT, size=25),
+            fg_color="#0d0d0d",
+            bg_color="#0d0d0d",
+            text_color="#b8b8b8",
+        )
+        self._cpu_ram_label.pack(fill="x", pady=(1, 0))
+
         for idx in range(2):  # 2 GPUs
             gpu_label = ctk.CTkLabel(
                 gpu_frame,
@@ -221,17 +233,6 @@ class LauncherApp:
             )
             gpu_label.pack(fill="x", pady=(1, 0))
             self._gpu_labels.append(gpu_label)
-
-        # CPU/RAM label (below GPU lines, same style)
-        self._cpu_ram_label = ctk.CTkLabel(
-            gpu_frame,
-            text="CPU -- | RAM --/-- GB",
-            font=ctk.CTkFont(family=APP_FONT, size=25),
-            fg_color="#0d0d0d",
-            bg_color="#0d0d0d",
-            text_color="#b8b8b8",
-        )
-        self._cpu_ram_label.pack(fill="x", pady=(1, 0))
 
         # Prime psutil's first cpu_percent() reading so the next call is meaningful
         psutil.cpu_percent()
