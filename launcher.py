@@ -26,6 +26,7 @@ import os as _os
 import sys
 import logging
 import time as _time
+import psutil
 
 # ── Logging Setup ────────────────────────────────────────────────
 import os as _os
@@ -221,6 +222,20 @@ class LauncherApp:
             gpu_label.pack(fill="x", pady=(1, 0))
             self._gpu_labels.append(gpu_label)
 
+        # CPU/RAM label (below GPU lines, same style)
+        self._cpu_ram_label = ctk.CTkLabel(
+            gpu_frame,
+            text="CPU -- | RAM --/-- GB",
+            font=ctk.CTkFont(family=APP_FONT, size=25),
+            fg_color="#0d0d0d",
+            bg_color="#0d0d0d",
+            text_color="#b8b8b8",
+        )
+        self._cpu_ram_label.pack(fill="x", pady=(1, 0))
+
+        # Prime psutil's first cpu_percent() reading so the next call is meaningful
+        psutil.cpu_percent()
+
         # Right column: profile buttons
         btn_frame = ctk.CTkFrame(gpu_strip, fg_color="transparent")
         btn_frame.grid(row=0, column=1, sticky="e")
@@ -400,15 +415,28 @@ class LauncherApp:
                     # Sort by index
                     gpu_data.sort(key=lambda x: x["index"])
 
+                    # CPU/RAM snapshot (cheap, same tick)
+                    try:
+                        cpu = psutil.cpu_percent()
+                        vm = psutil.virtual_memory()
+                        sys_data = {
+                            "cpu": cpu,
+                            "cores": psutil.cpu_count() or 0,
+                            "ram_used": vm.used / (1024**3),
+                            "ram_total": vm.total / (1024**3),
+                        }
+                    except Exception:
+                        sys_data = None
+
                     # Update UI with sorted data
-                    self.root.after(0, self._update_gpu_ui, gpu_data)
+                    self.root.after(0, self._update_gpu_ui, gpu_data, sys_data)
 
             except Exception:
                 pass  # suppress poll errors
 
             self._gpu_stop.wait(0.5)
 
-    def _update_gpu_ui(self, gpu_data):
+    def _update_gpu_ui(self, gpu_data, sys_data=None):
         """Update GPU status labels with parsed data.
 
         Format: GPU N | Fan Y% | Temp Z°C | Pwr A/B W | Mem C/D GB
@@ -434,6 +462,21 @@ class LauncherApp:
                 label.configure(text=text, text_color=color)
             else:
                 self._gpu_labels[idx].configure(text=f"GPU {idx}: --", text_color="#e8e8e8")
+
+        # CPU/RAM line
+        if sys_data:
+            cpu = sys_data["cpu"]
+            cpu_color = "#ff4444" if cpu >= 85 else ("#ffcc00" if cpu >= 70 else "#e8e8e8")
+            ram_pct = (sys_data["ram_used"] / sys_data["ram_total"] * 100) if sys_data["ram_total"] else 0
+            ram_color = "#ff4444" if ram_pct >= 90 else ("#ffcc00" if ram_pct >= 80 else "#e8e8e8")
+            # Worst of CPU/RAM colour wins the whole line
+            line_color = "#ff4444" if "#ff4444" in (cpu_color, ram_color) else (
+                "#ffcc00" if "#ffcc00" in (cpu_color, ram_color) else "#e8e8e8")
+            text = (f"CPU {int(cpu)}% · {sys_data['cores']} cores | "
+                    f"RAM {sys_data['ram_used']:.1f}/{sys_data['ram_total']:.1f} GB")
+            self._cpu_ram_label.configure(text=text, text_color=line_color)
+        else:
+            self._cpu_ram_label.configure(text="CPU -- | RAM --/-- GB", text_color="#e8e8e8")
 
     def _build_service_block(self, key):
         """Build both a collapsed strip and an expanded panel for one service."""
