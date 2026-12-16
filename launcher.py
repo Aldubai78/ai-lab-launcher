@@ -500,10 +500,10 @@ class LauncherApp:
             # Worst of CPU/RAM colour wins the whole line
             line_color = "#ff4444" if "#ff4444" in (cpu_color, ram_color) else (
                 "#ffcc00" if "#ffcc00" in (cpu_color, ram_color) else "#e8e8e8")
-            # CPU temp segment (AMD Tctl): white <50°C, yellow 50-69, red >=70
+            # CPU temp segment (AMD Tctl): white <65°C, yellow 65-79, red >=80
             cpu_temp = sys_data.get("cpu_temp")
             if cpu_temp is not None:
-                temp_color = "#ff4444" if cpu_temp >= 70 else ("#ffcc00" if cpu_temp >= 50 else "#e8e8e8")
+                temp_color = "#ff4444" if cpu_temp >= 80 else ("#ffcc00" if cpu_temp >= 65 else "#e8e8e8")
                 if temp_color == "#ff4444":
                     line_color = "#ff4444"
                 elif temp_color == "#ffcc00" and line_color == "#e8e8e8":
