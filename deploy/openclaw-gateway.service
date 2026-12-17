@@ -1,0 +1,37 @@
+[Unit]
+Description=OpenClaw Gateway
+After=network-online.target
+Wants=network-online.target
+StartLimitBurst=10
+StartLimitIntervalSec=300
+
+[Service]
+# Connectivity gate (2026-12-17): probe api.telegram.org up to ~30s before
+# starting, so the Gateway never races a still-associating WiFi at autologin.
+# Always exits 0: if the network is down, start anyway (graceful, as before).
+ExecStartPre=/bin/bash -c 'for i in $(seq 1 10); do /usr/bin/curl -s -m 2 -o /dev/null https://api.telegram.org && exit 0; sleep 1; done; exit 0'
+ExecStart=/usr/bin/node --max-old-space-size=31595 /home/allen/.local/lib/node_modules/openclaw/dist/index.js gateway --port 18789
+Restart=always
+RestartSec=5
+RestartPreventExitStatus=78
+TimeoutStopSec=330
+TimeoutStartSec=90
+SuccessExitStatus=0 143
+OOMPolicy=continue
+KillMode=mixed
+Delegate=yes
+DelegateSubgroup=gateway
+Environment=OPENCLAW_SERVICE_MANAGED_ENV_KEYS=LCM_LEAF_CHUNK_TOKENS
+Environment=HOME=/home/allen
+Environment=PATH=/usr/bin:/home/allen/.local/bin:/usr/local/bin:/bin:/home/allen/.npm-global/bin:/home/allen/bin:/home/allen/.nix-profile/bin
+Environment=NODE_OPTIONS=
+Environment=OPENCLAW_GATEWAY_PORT=18789
+Environment=OPENCLAW_SYSTEMD_UNIT=openclaw-gateway.service
+Environment="OPENCLAW_WINDOWS_TASK_NAME=OpenClaw Gateway"
+Environment=OPENCLAW_WINDOWS_TASK_HIDDEN_LAUNCHER=1
+Environment=OPENCLAW_SERVICE_MARKER=openclaw
+Environment=OPENCLAW_SERVICE_KIND=gateway
+Environment=MALLOC_ARENA_MAX=2
+
+[Install]
+WantedBy=default.target

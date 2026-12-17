@@ -1,0 +1,15 @@
+[Unit]
+Description=AI Lab Launcher headless API (+ boot-start standard services)
+After=network.target
+
+[Service]
+Type=simple
+Environment=PYTHONUNBUFFERED=1
+ExecStart=%h/.openclaw/workspace/projects/ai-lab-launcher/venv/bin/python %h/.openclaw/workspace/projects/ai-lab-launcher/launcher_api.py --boot-start-standard
+ExecStop=-/usr/bin/curl -s -X POST --max-time 100 http://127.0.0.1:5557/shutdown
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=120
+
+[Install]
+WantedBy=default.target

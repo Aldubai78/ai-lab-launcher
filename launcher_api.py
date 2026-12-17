@@ -32,6 +32,10 @@ import os
 import re
 import socket
 import subprocess
+import sys
+import threading
+import time
+from datetime import datetime
 from pathlib import Path
 
 from flask import Flask, jsonify, request
@@ -124,6 +128,100 @@ def is_running(key):
     return port_open(svc.get("port", 0))
 
 
+# ── Shared start helper (used by /start route AND boot-start thread) ──
+def start_service_tmux(key):
+    """Start a service's tmux session. Returns (ok: bool, error: str|None)."""
+    svc = SERVICES.get(key)
+    if not svc:
+        return False, f"unknown service '{key}'"
+    if tmux_session_exists(svc["tmux_session"]):
+        return True, None  # idempotent — already running
+
+    log_file = os.path.expanduser(svc.get("log_file", f"~/ai-lab-launcher/logs/{key}.log"))
+    os.makedirs(os.path.dirname(log_file), exist_ok=True)
+    command = svc["command"]
+
+    # Same launch pattern as launcher.py _start_service (bash -c, tee to log,
+    # tail -f /dev/null + wait to keep the session alive after the process exits)
+    tmux_cmd = (
+        f"bash -c 'export PYTHONUNBUFFERED=1; {command} 2>&1 | tee {log_file}; "
+        f"tail -f /dev/null & wait'"
+    )
+    try:
+        subprocess.run(
+            ["tmux", "new-session", "-d", "-s", svc["tmux_session"],
+             "-x", "220", "-y", "60", tmux_cmd],
+            check=True, capture_output=True, text=True, timeout=10,
+        )
+        return True, None
+    except subprocess.CalledProcessError as e:
+        return False, f"tmux new-session failed: {e.stderr or e}"
+    except FileNotFoundError:
+        return False, "tmux not found"
+    except subprocess.TimeoutExpired:
+        return False, "tmux new-session timed out"
+
+
+# ── Boot-start: standard group, sequenced with health waits ──────
+def load_standard_group():
+    """Read the _standard key list from raw services.json (load_services strips _ keys)."""
+    try:
+        data = json.loads(SERVICES_FILE.read_text())
+        std = data.get("_standard", [])
+        return [k for k in std if k in SERVICES]
+    except (OSError, json.JSONDecodeError):
+        return []
+
+
+def _log(msg):
+    print(f"[{datetime.now().strftime('%H:%M:%S')}] {msg}", flush=True)
+
+
+def wait_for_service(key, timeout_s=600, poll_s=5):
+    """Poll until the service's port answers. Returns True if healthy in time.
+    Note: the tmux session stays alive even if the server process dies
+    (tail -f guard), so the port is the only reliable health signal."""
+    svc = SERVICES.get(key, {})
+    port = svc.get("port", 0)
+    if not port:
+        return True  # portless service — session existence is the check
+    deadline = time.time() + timeout_s
+    while time.time() < deadline:
+        if port_open(port):
+            return True
+        time.sleep(poll_s)
+    return False
+
+
+def boot_start_standard():
+    """Start the _standard group in order, waiting for each to be healthy
+    before starting the next (VRAM-safe sequencing). Runs in a daemon thread
+    so the API server binds immediately."""
+    group = load_standard_group()
+    if not group:
+        _log("boot-start: no _standard group found — nothing to do")
+        return
+    _log(f"boot-start: starting standard group: {', '.join(group)}")
+    for key in group:
+        name = SERVICES[key].get("name", key)
+        if is_running(key):
+            _log(f"boot-start: '{name}' already running — skipping")
+            continue
+        ok, err = start_service_tmux(key)
+        if not ok:
+            _log(f"boot-start: FAILED to start '{name}': {err} — aborting chain")
+            return
+        _log(f"boot-start: '{name}' launched — waiting for health (port "
+             f"{SERVICES[key].get('port')}, up to 600s)...")
+        if not wait_for_service(key):
+            _log(f"boot-start: '{name}' did not become healthy in time — "
+                 f"aborting remaining chain (check log: "
+                 f"{os.path.expanduser(SERVICES[key].get('log_file', ''))})")
+            return
+        _log(f"boot-start: '{name}' healthy ✓")
+    _log("boot-start: standard group fully up ✓")
+
+
 # ── Routes ────────────────────────────────────────────────────────
 @app.route("/health")
 def health():
@@ -161,29 +259,9 @@ def start(key):
         return jsonify({"ok": True, "key": key, "already_running": True,
                         "message": f"'{svc.get('name', key)}' already running"})
 
-    log_file = os.path.expanduser(svc.get("log_file", f"~/ai-lab-launcher/logs/{key}.log"))
-    os.makedirs(os.path.dirname(log_file), exist_ok=True)
-    command = svc["command"]
-
-    # Same launch pattern as launcher.py _start_service (bash -c, tee to log,
-    # tail -f /dev/null + wait to keep the session alive after the process exits)
-    tmux_cmd = (
-        f"bash -c 'export PYTHONUNBUFFERED=1; {command} 2>&1 | tee {log_file}; "
-        f"tail -f /dev/null & wait'"
-    )
-    try:
-        subprocess.run(
-            ["tmux", "new-session", "-d", "-s", svc["tmux_session"],
-             "-x", "220", "-y", "60", tmux_cmd],
-            check=True, capture_output=True, text=True, timeout=10,
-        )
-    except subprocess.CalledProcessError as e:
-        return jsonify({"ok": False, "key": key,
-                        "error": f"tmux new-session failed: {e.stderr or e}"}), 500
-    except FileNotFoundError:
-        return jsonify({"ok": False, "key": key, "error": "tmux not found"}), 500
-    except subprocess.TimeoutExpired:
-        return jsonify({"ok": False, "key": key, "error": "tmux new-session timed out"}), 500
+    ok, err = start_service_tmux(key)
+    if not ok:
+        return jsonify({"ok": False, "key": key, "error": err}), 500
 
     return jsonify({"ok": True, "key": key, "started": True,
                     "message": f"starting '{svc.get('name', key)}' (tmux session {svc['tmux_session']})"})
@@ -224,6 +302,41 @@ def stop(key):
                     "message": f"stopped '{svc.get('name', key)}'"})
 
 
+@app.route("/shutdown", methods=["POST"])
+def shutdown():
+    """Graceful stop of the standard group (used by systemd ExecStop).
+    Sends Ctrl+C to each tmux session, waits briefly, kills stragglers."""
+    group = load_standard_group()
+    stopped = []
+    for key in reversed(group):
+        svc = SERVICES.get(key)
+        if not svc:
+            continue
+        session = svc["tmux_session"]
+        if not tmux_session_exists(session):
+            continue
+        try:
+            subprocess.run(["tmux", "send-keys", "-t", session, "C-c"],
+                           capture_output=True, text=True, timeout=3)
+            stopped.append(key)
+        except Exception:
+            pass
+    # Give servers a moment to shut down cleanly, then kill anything left
+    time.sleep(3)
+    killed = []
+    for key in stopped:
+        session = SERVICES[key]["tmux_session"]
+        if tmux_session_exists(session):
+            try:
+                subprocess.run(["tmux", "kill-session", "-t", session],
+                               capture_output=True, text=True, timeout=3)
+                killed.append(key)
+            except Exception:
+                pass
+    return jsonify({"ok": True, "grace_sent": stopped, "force_killed": killed,
+                    "message": f"shutdown complete ({len(stopped)} stopped, {len(killed)} force-killed)"})
+
+
 @app.route("/logs/<key>")
 def logs(key):
     lines = request.args.get("lines", "100", type=int)
@@ -250,9 +363,18 @@ def logs(key):
 
 # ── Main ──────────────────────────────────────────────────────────
 if __name__ == "__main__":
+    boot_start = "--boot-start-standard" in sys.argv or \
+        os.environ.get("AILAB_BOOT_START", "") == "1"
+
     print(f"AI Lab Launcher API — headless controller")
     print(f"  services.json : {SERVICES_FILE if SERVICES_FILE.exists() else '(missing — using built-in defaults)'}")
     print(f"  services      : {', '.join(SERVICES.keys())}")
+    print(f"  boot-start    : {'standard group ON' if boot_start else 'off'}")
     print(f"  listening     : http://{API_HOST}:{API_PORT}")
-    print(f"  endpoints     : /health /status /services /start/<key> /stop/<key> /logs/<key>")
+    print(f"  endpoints     : /health /status /services /start/<key> /stop/<key> /logs/<key> /shutdown")
+
+    if boot_start:
+        t = threading.Thread(target=boot_start_standard, daemon=True)
+        t.start()
+
     app.run(host=API_HOST, port=API_PORT, debug=False)
