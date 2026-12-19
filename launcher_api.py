@@ -22,6 +22,8 @@ Endpoints:
   POST /stop/<key>      -> gracefully stop (Ctrl+C) then kill if needed
   GET  /logs/<key>      -> recent terminal output from the tmux pane
   GET  /services        -> full service definitions
+  POST /reload          -> refresh in-memory SERVICES cache from services.json (no restart)
+  PUT  /services/<key>  -> single-writer service edit (updates cache + file in sync)
 
 Run:  ~/ai-lab-launcher/venv/bin/python launcher_api.py   (or via launcher-api script)
 Port: 5557 (configurable via AILAB_API_PORT)
@@ -48,27 +50,23 @@ API_HOST = "127.0.0.1"
 API_PORT = int(os.environ.get("AILAB_API_PORT", "5557"))
 
 # Fallback built-in defaults (mirror launcher.py) if services.json missing.
-# These are the GigaAI-native definitions.
+# These are the GigaAI-native definitions (synced to services.json 2026-12-19,
+# fix #2c: storm removed - NAS-resident; host/ctx/key/log flags matched to live).
 BUILTIN_DEFAULTS = {
-    "storm": {
-        "name": "Storm Server", "port": 8001, "tmux_session": "storm_server",
-        "log_file": "~/ai-lab-launcher/logs/storm.log",
-        "command": "bash -c 'cd /home/allen/.openclaw/workspace/projects/the-storm && source venv/bin/activate && python3 web_server.py'",
-    },
     "vision": {
         "name": "Vision Server", "port": 8083, "tmux_session": "vision_server",
         "log_file": "~/ai-lab-launcher/logs/vision.log",
-        "command": "/home/allen/llama.cpp/build/bin/llama-server -m ~/llama.cpp/models/Qwen_Qwen3-VL-8B-Instruct-Q6_K_L.gguf --mmproj ~/llama.cpp/models/mmproj-Qwen3VL-8B-Instruct-F16.gguf --port 8083 --ctx-size 8192 -ngl 99 --flash-attn on",
+        "command": "/home/allen/llama.cpp/build/bin/llama-server -m ~/llama.cpp/models/Qwen_Qwen3-VL-8B-Instruct-Q6_K_L.gguf --mmproj ~/llama.cpp/models/mmproj-Qwen3VL-8B-Instruct-F16.gguf --host 0.0.0.0 --api-key-file /home/allen/.config/llama/api.key --port 8083 --ctx-size 8192 -ngl 99 --flash-attn on",
     },
     "archivist": {
         "name": "Archivist (Qwen3.5-9B)", "port": 8081, "tmux_session": "archivist",
         "log_file": "~/ai-lab-launcher/logs/archivist.log",
-        "command": "CUDA_VISIBLE_DEVICES=0 /home/allen/llama.cpp/build/bin/llama-server -m ~/llama.cpp/models/Qwen3.5-9B-Q6_K.gguf --ctx-size 131072 -ngl 99 --jinja --flash-attn on --reasoning off --temp 0.7 --top-p 0.8 --top-k 20 --min-p 0.0 --presence-penalty 1.5 --repeat-penalty 1.0 -b 2048 -ub 1024 --host 127.0.0.1 --api-key-file ~/.config/llama/api.key --port 8081",
+        "command": "CUDA_VISIBLE_DEVICES=0 /home/allen/llama.cpp/build/bin/llama-server -m ~/llama.cpp/models/Qwen3.5-9B-Q6_K.gguf --ctx-size 65536 -ngl 99 --jinja --flash-attn on --reasoning off --temp 0.7 --top-p 0.8 --top-k 20 --min-p 0.0 --presence-penalty 1.5 --repeat-penalty 1.0 -b 2048 -ub 1024 --host 0.0.0.0 --api-key-file ~/.config/llama/api.key --port 8081",
     },
     "embedding": {
         "name": "Embedding Server", "port": 8082, "tmux_session": "embedding_server",
         "log_file": "~/ai-lab-launcher/logs/embedding.log",
-        "command": "CUDA_VISIBLE_DEVICES=0 /home/allen/llama.cpp/build/bin/llama-server -m /home/allen/llama.cpp/models/nomic-embed-text-v1.5.Q8_0.gguf --alias nomic-embed --embedding --host 127.0.0.1 --api-key-file ~/.config/llama/api.key --port 8082",
+        "command": "CUDA_VISIBLE_DEVICES=0 /home/allen/llama.cpp/build/bin/llama-server -m /home/allen/llama.cpp/models/nomic-embed-text-v1.5.Q8_0.gguf --alias nomic-embed --embedding --host 0.0.0.0 --api-key-file ~/.config/llama/api.key --port 8082 --ctx-size 32768 -b 8192 -ub 8192 --parallel 4 -ngl 99 --override-kv nomic-bert.context_length=int:8192 --rope-scaling yarn --rope-freq-scale 0.75",
     },
 }
 
@@ -246,6 +244,48 @@ def status():
 @app.route("/services")
 def services():
     return jsonify({"services": SERVICES})
+
+
+@app.route("/reload", methods=["POST"])
+def reload_services():
+    """fix #1 (2026-12-19): refresh the in-memory SERVICES cache from services.json
+    WITHOUT a process restart. The old workflow required restarting the API, whose
+    --boot-start-standard flag then cycled the whole service stack. Now: edit the
+    file, POST /reload, done — services keep running."""
+    global SERVICES
+    SERVICES = load_services()
+    _log(f"reload: SERVICES cache refreshed from disk ({len(SERVICES)} services)")
+    return jsonify({"ok": True, "services_count": len(SERVICES)})
+
+
+@app.route("/services/<key>", methods=["PUT"])
+def put_service(key):
+    """fix #5 (2026-12-19): single-writer service edit. The GUI (or curl) sends the
+    full definition; we validate, update the live cache, and read-modify-write the
+    file (preserving _order/_standard metadata). One owner keeps cache and file in
+    sync instead of two processes racing on the same JSON."""
+    global SERVICES
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"ok": False, "error": "expected JSON object"}), 400
+    missing = [f for f in ("name", "port", "tmux_session", "command") if f not in data]
+    if missing:
+        return jsonify({"ok": False, "error": f"missing fields: {missing}"}), 400
+    definition = {k: v for k, v in data.items() if not k.startswith("_")}
+    SERVICES[key] = definition
+    try:
+        file_data = {}
+        if SERVICES_FILE.exists():
+            try:
+                file_data = json.loads(SERVICES_FILE.read_text())
+            except (json.JSONDecodeError, OSError):
+                file_data = {}
+        file_data[key] = definition
+        SERVICES_FILE.write_text(json.dumps(file_data, indent=2))
+    except OSError as e:
+        return jsonify({"ok": False, "error": f"file write failed: {e}"}), 500
+    _log(f"put_service: '{key}' updated via API (cache + file in sync)")
+    return jsonify({"ok": True, "key": key})
 
 
 @app.route("/start/<key>", methods=["POST"])

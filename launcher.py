@@ -58,26 +58,24 @@ _SERVICES_FILE = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "se
 
 def _load_services():
     """Load services from JSON, falling back to defaults if file missing/corrupt."""
+    # Defaults synced to services.json 2026-12-19 (fix #2c): storm removed
+    # (Storm is NAS-resident; per-key injection resurrected it on the next GUI
+    # save), host/ctx/key/log flags matched to the live definitions.
     defaults = {
-        "storm": {
-            "name": "Storm Server", "port": 8001, "tmux_session": "storm_server",
-            "log_file": "~/logs/storm.log",
-            "command": "bash -c 'cd /home/allen/.openclaw/workspace/projects/the-storm && source venv/bin/activate && python3 web_server.py'"
-        },
         "vision": {
             "name": "Vision Server", "port": 8083, "tmux_session": "vision_server",
-            "log_file": "~/logs/vision.log",
-            "command": f'{LLAMA_SERVER_PATH} -m ~/llama.cpp/models/Qwen_Qwen3-VL-8B-Instruct-Q6_K_L.gguf --mmproj ~/llama.cpp/models/mmproj-Qwen3VL-8B-Instruct-F16.gguf --port 8083 --ctx-size 8192 -ngl 99 --flash-attn on'
+            "log_file": "~/ai-lab-launcher/logs/vision.log",
+            "command": f'{LLAMA_SERVER_PATH} -m ~/llama.cpp/models/Qwen_Qwen3-VL-8B-Instruct-Q6_K_L.gguf --mmproj ~/llama.cpp/models/mmproj-Qwen3VL-8B-Instruct-F16.gguf --host 0.0.0.0 --api-key-file /home/allen/.config/llama/api.key --port 8083 --ctx-size 8192 -ngl 99 --flash-attn on'
         },
         "archivist": {
             "name": "Archivist (Qwen3.5-9B)", "port": 8081, "tmux_session": "archivist",
-            "log_file": "~/logs/archivist.log",
-            "command": f"CUDA_VISIBLE_DEVICES=0 {LLAMA_SERVER_PATH} -m ~/llama.cpp/models/Qwen3.5-9B-Q6_K.gguf --ctx-size 131072 -ngl 99 --jinja --flash-attn on --reasoning off --temp 0.7 --top-p 0.8 --top-k 20 --min-p 0.0 --presence-penalty 1.5 --repeat-penalty 1.0 -b 2048 -ub 1024 --host 127.0.0.1 --api-key-file ~/.config/llama/api.key --port 8081"
+            "log_file": "~/ai-lab-launcher/logs/archivist.log",
+            "command": f"CUDA_VISIBLE_DEVICES=0 {LLAMA_SERVER_PATH} -m ~/llama.cpp/models/Qwen3.5-9B-Q6_K.gguf --ctx-size 65536 -ngl 99 --jinja --flash-attn on --reasoning off --temp 0.7 --top-p 0.8 --top-k 20 --min-p 0.0 --presence-penalty 1.5 --repeat-penalty 1.0 -b 2048 -ub 1024 --host 0.0.0.0 --api-key-file ~/.config/llama/api.key --port 8081"
         },
         "embedding": {
             "name": "Embedding Server", "port": 8082, "tmux_session": "embedding_server",
-            "log_file": "~/logs/embedding.log",
-            "command": f"CUDA_VISIBLE_DEVICES=0 {LLAMA_SERVER_PATH} -m /home/allen/llama.cpp/models/nomic-embed-text-v1.5.Q8_0.gguf --alias nomic-embed --embedding --host 127.0.0.1 --api-key-file ~/.config/llama/api.key --port 8082 --ctx-size 32768 -b 8192 -ub 8192 --parallel 4 -ngl 99 --override-kv nomic-bert.context_length=int:8192 --rope-scaling yarn --rope-freq-scale 0.75"
+            "log_file": "~/ai-lab-launcher/logs/embedding.log",
+            "command": f"CUDA_VISIBLE_DEVICES=0 {LLAMA_SERVER_PATH} -m /home/allen/llama.cpp/models/nomic-embed-text-v1.5.Q8_0.gguf --alias nomic-embed --embedding --host 0.0.0.0 --api-key-file ~/.config/llama/api.key --port 8082 --ctx-size 32768 -b 8192 -ub 8192 --parallel 4 -ngl 99 --override-kv nomic-bert.context_length=int:8192 --rope-scaling yarn --rope-freq-scale 0.75"
         },
     }
     try:
@@ -93,6 +91,32 @@ def _load_services():
         pass  # corrupt file → fall back to defaults
     return defaults
 
+# --- Merge-safe persistence (fix 2026-12-19) ---------------------------------
+# The GUI loads services.json into memory ONCE at startup. Naive whole-file
+# writes from that snapshot clobber any external edit made while the GUI is
+# open (the Dec-17 incidents: reorder zeroed _standard, saves re-clobbered
+# corrected files). Every save now routes through _write_services_json, which
+# three-way merges payload vs disk vs the load-time snapshot (_SERVICES_RAW):
+# GUI-changed keys win; externally-changed keys are preserved from disk.
+
+_SERVICES_LOAD_MTIME = None  # mtime of services.json at GUI load; refreshed on our writes
+
+def _file_mtime():
+    try:
+        return _os.path.getmtime(_SERVICES_FILE)
+    except OSError:
+        return None
+
+def _read_disk_services():
+    """Current on-disk services.json content ({} if missing/corrupt)."""
+    try:
+        if _os.path.exists(_SERVICES_FILE):
+            with open(_SERVICES_FILE, "r") as f:
+                return json.load(f)
+    except (json.JSONDecodeError, IOError):
+        pass
+    return {}
+
 def _save_services():
     """Persist current SERVICES dict + SERVICE_ORDER order + standard selection to JSON."""
     try:
@@ -101,15 +125,43 @@ def _save_services():
             "_standard": list(_standard_services),
             **SERVICES
         }
-        with open(_SERVICES_FILE, "w") as f:
-            json.dump(payload, f, indent=2)
+        _write_services_json(payload)
     except IOError as e:
         print(f"Failed to save services.json: {e}")
 
 def _write_services_json(payload):
-    """Write payload dict to services.json. Called by all save sites."""
+    """Merge payload into on-disk services.json and write. Called by all save sites.
+
+    Three-way merge against the load-time snapshot (_SERVICES_RAW):
+      - key changed by GUI (payload != snapshot)              -> GUI value wins
+      - key untouched by GUI, different on disk               -> disk value wins (external edits preserved)
+      - key dropped by GUI (in snapshot, absent from payload) -> deletion wins
+      - key added on disk after load, absent from payload     -> external addition preserved
+    Logs when the file changed on disk since the last known state (mtime guard, fix #4).
+    """
+    global _SERVICES_LOAD_MTIME
+    snapshot = globals().get("_SERVICES_RAW") or {}
+    disk = _read_disk_services()
+    cur = _file_mtime()
+    if _SERVICES_LOAD_MTIME is not None and cur is not None and cur != _SERVICES_LOAD_MTIME:
+        print("[launcher] services.json changed on disk since last known state — merge-safe save preserves external edits")
+    merged = {}
+    for k in dict.fromkeys(list(disk.keys()) + list(payload.keys())):
+        if k in payload:
+            if payload[k] != snapshot.get(k):
+                merged[k] = payload[k]
+            elif k in disk:
+                merged[k] = disk[k]
+            else:
+                merged[k] = payload[k]
+        else:
+            if k in snapshot:
+                continue  # GUI deletion (or key the GUI no longer holds) -> deletion wins
+            if k in disk:
+                merged[k] = disk[k]  # external addition after load -> preserve
     with open(_SERVICES_FILE, "w") as f:
-        json.dump(payload, f, indent=2)
+        json.dump(merged, f, indent=2)
+    _SERVICES_LOAD_MTIME = _file_mtime()
 
 # Runtime data structures (populated by _load_services at module level)
 SERVICES = {}  # populated below after _load_services call
@@ -117,6 +169,7 @@ SERVICE_ORDER = []  # populated below
 
 # Populate SERVICES and SERVICE_ORDER from JSON (with defaults fallback)
 _SERVICES_RAW = _load_services()
+_SERVICES_LOAD_MTIME = _file_mtime()  # fix #4 (2026-12-19): baseline for the external-change guard
 
 def _build_services():
     """Build SERVICES dict and SERVICE_ORDER list from loaded data."""
@@ -1646,7 +1699,10 @@ class LauncherApp:
                         payload[k] = SERVICES[k]
                 payload["_order"] = list(SERVICE_ORDER)
                 payload["_layout_mode"] = getattr(self, '_layout_mode', "2cols")
-                payload["_standard"] = list(_standard_services) if '_standard_services' in dir() else []
+                # fix 2026-12-19 (#3): dir() inspected the function's LOCAL scope, not the
+                # module global, so this frequently wrote _standard: [] — zeroing the
+                # standard group on every reorder-save. Direct reference is correct.
+                payload["_standard"] = list(_standard_services)
                 _write_services_json(payload)
             except IOError:
                 pass
@@ -2283,24 +2339,32 @@ class LauncherApp:
                         err_refs["cmd"].configure(text=err_msg)
                 return
 
-            if is_edit:
-                # Update existing service
-                SERVICES[key] = {
-                    "name": name,
-                    "port": int(port_s),
-                    "tmux_session": tmux or svc.get("tmux_session", f"{key}_server"),
-                    "log_file": log_f or svc.get("log_file", f"~/ai-lab-launcher/logs/{key}.log"),
-                    "command": cmd,
-                }
-            else:
-                # Add new service
-                SERVICES[key] = {
-                    "name": name,
-                    "port": int(port_s),
-                    "tmux_session": tmux or f"{key}_server",
-                    "log_file": log_f or f"~/ai-lab-launcher/logs/{key}.log",
-                    "command": cmd,
-                }
+            definition = {
+                "name": name,
+                "port": int(port_s),
+                "tmux_session": tmux or (svc.get("tmux_session") if is_edit else None) or f"{key}_server",
+                "log_file": log_f or (svc.get("log_file") if is_edit else None) or f"~/ai-lab-launcher/logs/{key}.log",
+                "command": cmd,
+            }
+            # fix #5 (2026-12-19): save through the API when it's up — the API is the
+            # single writer for services.json and keeps its live cache in sync, so a
+            # change is immediately visible to /services and /start with no restart.
+            # Falls back to the merge-safe direct write when the API is unreachable.
+            api_ok = False
+            try:
+                import urllib.request as _ur
+                _req = _ur.Request(
+                    f"http://127.0.0.1:5557/services/{key}",
+                    data=json.dumps(definition).encode(),
+                    headers={"Content-Type": "application/json"},
+                    method="PUT",
+                )
+                api_ok = bool(json.loads(_ur.urlopen(_req, timeout=5).read().decode()).get("ok"))
+            except Exception:
+                api_ok = False
+
+            SERVICES[key] = definition
+            if not is_edit:
                 SERVICE_ORDER.append(key)
                 self.service_states[key] = ServiceState()
                 self._service_ui_refs[key] = {}
@@ -2319,7 +2383,8 @@ class LauncherApp:
                 self._build_service_block(key)
                 self._recalc_layout()
 
-            _save_services()
+            if not api_ok:
+                _save_services()
             self._form_dialog.destroy()
 
         btn_text = "Save" if is_edit else "Add"
