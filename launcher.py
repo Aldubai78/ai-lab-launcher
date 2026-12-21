@@ -1625,13 +1625,19 @@ class LauncherApp:
         finally:
             menu.grab_release()
 
+        # Python 3.14 tkinter: unbind() needs the command-id string returned by
+        # bind(), not the function — passing the function raised TypeError in
+        # deletecommand() and left the binding registered forever (every later
+        # click re-fired the exception). Capture the id and unbind with it.
         def unpost_once(_e):
             try:
                 menu.unpost()
             finally:
-                self.root.unbind("<Button-1>", unpost_once)
+                if funcid_box[0] is not None:
+                    self.root.unbind("<Button-1>", funcid_box[0])
 
-        self.root.bind("<Button-1>", unpost_once, add="+")
+        funcid_box = [None]
+        funcid_box[0] = self.root.bind("<Button-1>", unpost_once, add="+")
 
     def _show_ctx(self, event):
         """Show context menu at click position."""
