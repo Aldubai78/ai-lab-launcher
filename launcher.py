@@ -1260,7 +1260,7 @@ class LauncherApp:
             except Exception as e:
                 self.root.after(0, lambda k=key: (
                     self._service_ui_refs.get(k, {}).get("status_label").configure(
-                        text="⚠️ Monitor Error", text_color="#ffaa00"
+                        text="⚠ Monitor Error", text_color="#ffaa00"
                     ) if k in self._service_ui_refs else None
                 ))
                 logger.error("[HEALTH_POLL] Thread crashed for %s: %s", key, e)
@@ -1275,7 +1275,7 @@ class LauncherApp:
             except Exception as e:
                 self.root.after(0, lambda k=key: (
                     self._service_ui_refs.get(k, {}).get("status_label").configure(
-                        text="⚠️ Log Error", text_color="#ffaa00"
+                        text="⚠ Log Error", text_color="#ffaa00"
                     ) if k in self._service_ui_refs else None
                 ))
                 logger.error("[LOG_REFRESH] Thread crashed for %s: %s", key, e)
@@ -1847,7 +1847,7 @@ class LauncherApp:
 
         status_text = ctk.CTkLabel(
             dialog,
-            text="⚠️ Storm must be running for funnel to work",
+            text="⚠ Storm must be running for funnel to work",
             font=ctk.CTkFont(family=APP_FONT, size=12, slant="italic"),
             text_color="#999",
         )
@@ -1998,7 +1998,7 @@ class LauncherApp:
         # Warning text
         ctk.CTkLabel(
             dialog,
-            text="⚠️ You are about to close the launcher.\nServices will continue running.",
+            text="⚠ You are about to close the launcher.\nServices will continue running.",
             font=ctk.CTkFont(family=APP_FONT, size=16),
             text_color="#ff6b6b",
             anchor="center",
