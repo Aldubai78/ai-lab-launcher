@@ -217,6 +217,7 @@ class ServiceState:
     def __init__(self):
         self.running = False
         self._starting = False
+        self._stopping = False  # countdown in progress — blocks re-entrant stops
         self._collapsed = True  # collapsed when idle
         self._stop_event = threading.Event()
         self._log_refresh_stop = threading.Event()
@@ -1039,9 +1040,32 @@ class LauncherApp:
         state = self.service_states.get(key)
         if state is not None:
             state._starting = False
+            state._stopping = False
             state.running = False
             state._stop_event.set()  # stop any orphan poll thread
         self.root.after(0, self._update_service_ui, key, False)
+
+    def _mark_start_failed(self, key):
+        """Surface a bad load: the service never became healthy within the
+        startup window (30 consecutive unhealthy polls ≈ 60s). Resets state
+        flags so Stop/Start/Kill all work again. Does NOT kill the tmux
+        session — a slow-but-alive load may still come good, and Stop/Kill
+        remain the user's cleanup path. (Bad-load incident, 2026-12-21.)"""
+        state = self.service_states.get(key)
+        if state is None:
+            return
+        state._starting = False
+        state._stopping = False
+        state.running = False
+        state._log_refresh_stop.set()
+        refs = self._service_ui_refs.get(key)
+        if not refs:
+            return
+        refs["status_label"].configure(text="❌", text_color="#ff4444")
+        if "status_label_panel" in refs:
+            refs["status_label_panel"].configure(text="❌ Failed to start — check logs", text_color="#ff4444")
+        refs["toggle_btn"].configure(text="▶  Start", fg_color="#2d7d46", hover_color="#3a9e5a")
+        self._refresh_logs(key)
 
 
     def _update_service_ui(self, key, running: bool):
@@ -1215,9 +1239,23 @@ class LauncherApp:
         state = self.service_states[key]
         svc = SERVICES[key]
 
+        unhealthy_streak = 0
         while not state._stop_event.is_set():
             try:
                 is_healthy = self._check_health(svc)
+                if is_healthy:
+                    unhealthy_streak = 0
+                else:
+                    unhealthy_streak += 1
+                    if (unhealthy_streak >= 30 and state._starting
+                            and not state._stopping):
+                        # Bad load: never became healthy in ~60s of polling.
+                        # Surface the failure instead of stuck-yellow forever.
+                        logger.warning(
+                            "[HEALTH_POLL] %s failed to start — 30 unhealthy polls", key
+                        )
+                        self.root.after(0, lambda k=key: self._mark_start_failed(k))
+                        return
                 self.root.after(0, self._update_service_ui, key, is_healthy)
             except Exception as e:
                 self.root.after(0, lambda k=key: (
@@ -1291,15 +1329,9 @@ class LauncherApp:
         # Create fresh dialog each time (avoids stale Toplevel issues)
         self._std_dialog = ctk.CTkToplevel(self.root)
         self._std_dialog.title("Select Favourites")
-        self._std_dialog.geometry("400x500")
         self._std_dialog.resizable(False, False)
         self._std_dialog.grab_set()
         self._std_dialog.transient(self.root)
-
-        # Center on main window
-        x = self.root.winfo_x() + (self.root.winfo_width() - 400) // 2
-        y = self.root.winfo_y() + (self.root.winfo_height() - 500) // 2
-        self._std_dialog.geometry(f"+{x}+{y}")
 
         def on_close():
             if hasattr(self, "_std_dialog") and self._std_dialog.winfo_exists():
@@ -1464,6 +1496,9 @@ class LauncherApp:
                       width=100, height=32,
                       command=lambda: self._std_dialog.destroy()).pack(side="left", padx=(2, 4))
 
+        # Size to content so nothing clips (min = old hardcoded size)
+        self._size_and_center_dialog(self._std_dialog, min_w=400, min_h=500)
+
     def _start_all_services(self):
         """Start all services preset."""
         pass  # TODO: wire to full service set
@@ -1606,20 +1641,25 @@ class LauncherApp:
         menu.add_command(label="Paste", command=lambda w=widget: self._paste_into(w, event))
         self._popup_menu(menu, event)
 
+    def _size_and_center_dialog(self, dialog, min_w=0, min_h=0):
+        """Size a dialog to its content (never smaller than min) and center on
+        root. Call AFTER all children are packed. Fixes the clipped-button bug
+        class (kill dialog hardcoded 400x200 vs ~215px of content,
+        2026-12-21)."""
+        dialog.update_idletasks()
+        w = max(dialog.winfo_reqwidth(), min_w)
+        h = max(dialog.winfo_reqheight(), min_h)
+        x = self.root.winfo_x() + (self.root.winfo_width() - w) // 2
+        y = self.root.winfo_y() + (self.root.winfo_height() - h) // 2
+        dialog.geometry(f"{w}x{h}+{x}+{y}")
+
     def _show_reorder_dialog(self):
         """Modal dialog to reorder services via up/down arrows."""
         dialog = ctk.CTkToplevel(self.root)
         dialog.title("Reorder Services")
-        dialog.geometry("350x400")
         dialog.grab_set()
         dialog.transient(self.root)
         dialog.focus_set()
-
-        # Center on root
-        dialog.update_idletasks()
-        x = self.root.winfo_x() + (self.root.winfo_width() - 350) // 2
-        y = self.root.winfo_y() + (self.root.winfo_height() - 400) // 2
-        dialog.geometry(f"+{x}+{y}")
 
         # Working copy of order
         order_list = list(SERVICE_ORDER)
@@ -1721,22 +1761,18 @@ class LauncherApp:
                       width=100, height=32,
                       command=dialog.destroy).pack(side="left", padx=(2, 4))
 
+        # Size to content so nothing clips (min = old hardcoded size)
+        self._size_and_center_dialog(dialog, min_w=350, min_h=400)
+
 
     def _show_tailscale_status(self):
         """Dialog to manage Storm's Tailscale Funnel (public URL)."""
         dialog = ctk.CTkToplevel(self.root)
         dialog.title("Tailscale Funnel")
-        dialog.geometry("480x320")
         dialog.resizable(False, False)
         dialog.grab_set()
         dialog.transient(self.root)
         dialog.focus_set()
-
-        # Center on root
-        dialog.update_idletasks()
-        x = self.root.winfo_x() + (self.root.winfo_width() - 480) // 2
-        y = self.root.winfo_y() + (self.root.winfo_height() - 320) // 2
-        dialog.geometry(f"+{x}+{y}")
 
         # ── State tracking ──────────────────────────────────────────────
         funnel_active = [False]
@@ -1947,20 +1983,17 @@ class LauncherApp:
         # ── Initial status check (background thread) ────────────────────
         threading.Thread(target=check_status, daemon=True).start()
 
+        # Size to content so nothing clips (min = old hardcoded size)
+        self._size_and_center_dialog(dialog, min_w=480, min_h=320)
+
     def _show_shutdown_dialog(self):
         """Modal dialog to shutdown all services and close launcher."""
         dialog = ctk.CTkToplevel(self.root)
         dialog.title("Shutdown All Services")
-        dialog.geometry("320x400")
         dialog.resizable(False, False)
         dialog.grab_set()
         dialog.transient(self.root)
         dialog.focus_set()
-
-        # Center on root — use the known dialog geometry (320x400)
-        x = self.root.winfo_x() + (self.root.winfo_width() - 320) // 2
-        y = self.root.winfo_y() + (self.root.winfo_height() - 400) // 2
-        dialog.geometry(f"+{x}+{y}")
 
         # Warning text
         ctk.CTkLabel(
@@ -2030,6 +2063,9 @@ class LauncherApp:
                       text_color="white", corner_radius=4,
                       width=160, height=36,
                       command=dialog.destroy).pack(pady=(4, 20))
+
+        # Size to content so nothing clips (min = old hardcoded size)
+        self._size_and_center_dialog(dialog, min_w=320, min_h=400)
 
     def _shutdown_all_and_close(self, graceful=True):
         """Shutdown all running services and close launcher.
@@ -2166,14 +2202,9 @@ class LauncherApp:
         self._form_dialog = ctk.CTkToplevel(self.root)
         title = f"Edit Service: {existing_key}" if is_edit else "Add New Service"
         self._form_dialog.title(title)
-        self._form_dialog.geometry("520x480")
         self._form_dialog.resizable(False, False)
         self._form_dialog.grab_set()
         self._form_dialog.transient(self.root)
-
-        x = self.root.winfo_x() + (self.root.winfo_width() - 520) // 2
-        y = self.root.winfo_y() + (self.root.winfo_height() - 480) // 2
-        self._form_dialog.geometry(f"+{x}+{y}")
 
         def on_close():
             if hasattr(self, "_form_dialog") and self._form_dialog.winfo_exists():
@@ -2396,6 +2427,9 @@ class LauncherApp:
                       width=100, height=32, fg_color="#333", hover_color="#555",
                       command=lambda: self._form_dialog.destroy()).pack(side="right", padx=(2, 4))
 
+        # Size to content so nothing clips (min = old hardcoded size)
+        self._size_and_center_dialog(self._form_dialog, min_w=520, min_h=480)
+
         self._form_dialog.wait_window()
 
     def _show_add_service_dialog(self):
@@ -2418,14 +2452,9 @@ class LauncherApp:
         # Confirmation dialog
         self._kill_dialog = ctk.CTkToplevel(self.root)
         self._kill_dialog.title("Kill Service")
-        self._kill_dialog.geometry("400x200")
         self._kill_dialog.resizable(False, False)
         self._kill_dialog.grab_set()
         self._kill_dialog.transient(self.root)
-
-        x = self.root.winfo_x() + (self.root.winfo_width() - 400) // 2
-        y = self.root.winfo_y() + (self.root.winfo_height() - 200) // 2
-        self._kill_dialog.geometry(f"+{x}+{y}")
 
         def on_close():
             if hasattr(self, "_kill_dialog") and self._kill_dialog.winfo_exists():
@@ -2465,9 +2494,12 @@ class LauncherApp:
             except Exception:
                 pass
 
-            # Update UI to stopped state immediately
+            # Reset state flags + UI to stopped immediately via
+            # _reset_to_stopped (not the bare _update_service_ui) so the
+            # _starting guard can never swallow this update — that was the
+            # "kill doesn't work" half of the bad-load incident.
             if refs:
-                self.root.after(0, lambda k=key: self._update_service_ui(k, False))
+                self.root.after(0, lambda k=key: self._reset_to_stopped(k))
 
             # Close dialog
             if hasattr(self, "_kill_dialog") and self._kill_dialog.winfo_exists():
@@ -2482,6 +2514,10 @@ class LauncherApp:
                       width=100, height=32, fg_color="#333", hover_color="#555",
                       command=lambda: self._kill_dialog.destroy()).pack(side="right", padx=(2, 4))
 
+        # Size to content so the Kill/Cancel buttons can never clip again
+        # (min_h=240 guards against a misreported reqheight)
+        self._size_and_center_dialog(self._kill_dialog, min_w=400, min_h=240)
+
         self._kill_dialog.wait_window()
 
     def _confirm_delete_service(self, key):
@@ -2494,15 +2530,10 @@ class LauncherApp:
         # Confirmation dialog
         self._delete_dialog = ctk.CTkToplevel(self.root)
         self._delete_dialog.title("Delete Service")
-        self._delete_dialog.geometry("400x250")
         self._delete_dialog.resizable(False, False)
         self._delete_dialog.grab_set()
         self._delete_dialog.transient(self.root)
-        
-        x = self.root.winfo_x() + (self.root.winfo_width() - 400) // 2
-        y = self.root.winfo_y() + (self.root.winfo_height() - 250) // 2
-        self._delete_dialog.geometry(f"+{x}+{y}")
-        
+
         def on_close():
             if hasattr(self, "_delete_dialog") and self._delete_dialog.winfo_exists():
                 self._delete_dialog.destroy()
@@ -2533,6 +2564,19 @@ class LauncherApp:
                 _do_delete_service()
         
         def _do_delete_service():
+            # Best-effort tmux cleanup: the delete flow waits only 3s while
+            # the stop countdown runs 5s, so the session may still be alive
+            # here — kill it directly so no zombie survives the delete.
+            tmux_name = svc.get("tmux_session", "")
+            if tmux_name:
+                try:
+                    subprocess.run(
+                        ["tmux", "kill-session", "-t", tmux_name],
+                        capture_output=True, encoding="utf-8", text=True, timeout=5,
+                    )
+                except Exception as e:
+                    logger.error("[DELETE] tmux kill-session failed for %s: %s", key, e)
+
             # Capture refs for the deleted service before we remove it
             deleted_refs = self._service_ui_refs.get(key, {})
 
@@ -2576,6 +2620,9 @@ class LauncherApp:
         ctk.CTkButton(btn_row, text="Cancel", font=ctk.CTkFont(family=APP_FONT, size=15),
                       width=100, height=32, fg_color="#333", hover_color="#555",
                       command=lambda: self._delete_dialog.destroy()).pack(side="right", padx=(2, 4))
+
+        # Size to content so nothing clips (min = old hardcoded size)
+        self._size_and_center_dialog(self._delete_dialog, min_w=400, min_h=250)
         
         self._delete_dialog.wait_window()
 
@@ -2588,8 +2635,9 @@ class LauncherApp:
         if not refs:
             return
 
-        if state.running or state._starting:
-            # Service is running → stop it
+        if state.running or state._starting or state._stopping:
+            # Service is running/starting/stopping → stop path (no-op while a
+            # countdown is already running — guard inside _stop_service)
             self._stop_service(key)
         else:
             # Service is stopped → start it, and expand panel if collapsed
@@ -2722,6 +2770,16 @@ class LauncherApp:
         if not refs:
             return
 
+        # Re-entrancy guard: one countdown at a time (pressing Stop during a
+        # countdown used to stack parallel chains — bad-load incident fix).
+        if state._stopping:
+            return
+        state._stopping = True
+        # An explicit user stop overrides the "don't flip to Stopped while
+        # starting" guard in _update_service_ui — otherwise the terminal reset
+        # gets swallowed and the panel sticks on yellow forever.
+        state._starting = False
+
         # Stop background threads
         state._log_refresh_stop.set()
         state._stop_event.set()
@@ -2744,10 +2802,10 @@ class LauncherApp:
 
     def _countdown(self, key, remaining):
         """Run shutdown countdown on the UI thread (non-blocking)."""
-        svc = SERVICES[key]
+        svc = SERVICES.get(key)
         refs = self._service_ui_refs.get(key)
 
-        if not refs:
+        if not refs or svc is None:
             return
 
         if remaining > 0:
@@ -2776,18 +2834,26 @@ class LauncherApp:
                     capture_output=True, encoding="utf-8", text=True, timeout=5,
                 )
                 if verify.returncode == 0:
-                    # Still running — force-kill didn't work
-                    self.root.after(0, lambda k=key: (
-                        self._service_ui_refs.get(k, {}).get("status_label").configure(
-                            text="❌ Force-kill failed", text_color="#ff4444"
-                        ) if k in self._service_ui_refs else None
-                    ))
+                    # Still running — force-kill didn't work. Show the error,
+                    # restore the Start button, and release the stopping flag
+                    # so the user can retry.
+                    st = self.service_states.get(key)
+                    if st is not None:
+                        st._stopping = False
+
+                    def _show_kill_failed(k=key):
+                        r2 = self._service_ui_refs.get(k)
+                        if not r2:
+                            return
+                        r2["status_label"].configure(text="❌ Force-kill failed", text_color="#ff4444")
+                        r2["toggle_btn"].configure(text="▶  Start", fg_color="#2d7d46", hover_color="#3a9e5a")
+                    self.root.after(0, _show_kill_failed)
                 else:
-                    # Session gone — safe to mark stopped
-                    self.root.after(0, self._update_service_ui, key, False)
+                    # Session gone — safe to mark stopped (resets all flags)
+                    self.root.after(0, self._reset_to_stopped, key)
             except Exception as e:
                 logger.error("[COUNTDOWN] Verification failed for %s: %s", key, e)
-                self.root.after(0, self._update_service_ui, key, False)
+                self.root.after(0, self._reset_to_stopped, key)
 
     # ── Shutdown ────────────────────────────────────────────────
 
