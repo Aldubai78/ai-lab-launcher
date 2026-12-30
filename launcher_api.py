@@ -281,6 +281,12 @@ def put_service(key):
             except (json.JSONDecodeError, OSError):
                 file_data = {}
         file_data[key] = definition
+        order = file_data.get("_order")
+        if not isinstance(order, list):
+            order = [k for k in file_data if not k.startswith("_")]
+        if key not in order:
+            order.append(key)
+        file_data["_order"] = order
         SERVICES_FILE.write_text(json.dumps(file_data, indent=2))
     except OSError as e:
         return jsonify({"ok": False, "error": f"file write failed: {e}"}), 500

@@ -418,6 +418,53 @@ class TestJsonSchema:
             _cleanup(td)
 
 
+# ── API Persistence ────────────────────────────────────────────────────
+
+class TestApiPersistence:
+    """API writes must preserve services through a fresh GUI-style reload."""
+
+    def test_put_new_service_updates_order(self):
+        from pathlib import Path
+        import launcher_api as api
+
+        with tempfile.TemporaryDirectory(prefix='ai_lab_launcher_api_test_') as td:
+            path = Path(td) / 'services.json'
+            existing = {
+                'name': 'Existing', 'port': 9001, 'tmux_session': 'existing',
+                'log_file': '~/existing.log', 'command': 'echo existing'
+            }
+            _write_json(path, {
+                '_order': ['existing'], '_standard': [], 'existing': existing
+            })
+            old_file = api.SERVICES_FILE
+            old_example = api.SERVICES_EXAMPLE
+            old_services = api.SERVICES
+            try:
+                api.SERVICES_FILE = path
+                api.SERVICES_EXAMPLE = Path(td) / 'missing-example.json'
+                api.SERVICES = {'existing': existing}
+                definition = {
+                    'name': 'New Lab', 'port': 9002, 'tmux_session': 'newlab',
+                    'log_file': '~/newlab.log', 'command': 'echo newlab'
+                }
+                response = api.app.test_client().put('/services/newlab', json=definition)
+                assert response.status_code == 200
+
+                with open(path) as f:
+                    raw = json.load(f)
+                assert raw['_order'] == ['existing', 'newlab']
+                assert raw['_standard'] == []
+
+                dl.build_services(raw)
+                assert dl.SERVICE_ORDER == ['existing', 'newlab']
+                assert 'newlab' in dl.SERVICES
+            finally:
+                api.SERVICES_FILE = old_file
+                api.SERVICES_EXAMPLE = old_example
+                api.SERVICES = old_services
+                _reset_globals()
+
+
 # ── Entry Point ────────────────────────────────────────────────────────
 
 if __name__ == "__main__":
